@@ -1,17 +1,21 @@
 import React from 'react';
-import {Provider} from 'react-redux';
-import store from './src/store';
+import { StatusBar } from 'react-native';
+import { AuthProvider } from './src/contexts/AuthContext';
 import AppNavigator from './src/navigation/AppNavigator';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 /**
  * Main App Component
- * Entry point for the application with Redux Provider
+ * Migrated from Expo to React Native CLI
  */
 const App = () => {
   return (
-    <Provider store={store}>
-      <AppNavigator />
-    </Provider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <StatusBar barStyle="dark-content" backgroundColor="white" />
+        <AppNavigator />
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 };
 
