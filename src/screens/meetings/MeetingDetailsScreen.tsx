@@ -8,47 +8,133 @@ import {
     Text,
     TouchableOpacity,
     View,
+    Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS } from '../constants/theme';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { COLORS } from '../../constants/theme';
+import { Meeting } from '../../types/meeting';
+import { QuickActionModal } from '../../components/QuickActionModal';
+import { updateLead, getLead, Lead } from '../../lib/api';
+
 
 export default function MeetingDetailsScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
-    const { id } = route.params || {};
+    const { meeting: initialMeeting } = route.params as { meeting?: Meeting } || {};
+    const [meeting, setMeeting] = React.useState<Meeting | undefined>(initialMeeting);
+    const [quickActionVisible, setQuickActionVisible] = React.useState(false);
+
+    React.useEffect(() => {
+        const fetchLeadDetails = async () => {
+            if (meeting?.lead?.id && !meeting.lead.email) {
+                try {
+                    const fullLead = await getLead(meeting.lead.id);
+                    if (fullLead) {
+                        setMeeting(prev => prev ? ({
+                            ...prev,
+                            lead: fullLead
+                        }) : prev);
+                    }
+                } catch (error) {
+                    console.error('Error fetching lead details:', error);
+                }
+            }
+        };
+        fetchLeadDetails();
+    }, [meeting?.lead?.id]);
+
+    const formatDate = (dateString?: string) => {
+        if (!dateString) return 'Date not set';
+        const date = new Date(dateString);
+        return date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    };
+
+    const formatTimeRange = (start?: string, end?: string) => {
+        if (!start || !end) return 'Time not set';
+        const s = new Date(start);
+        const e = new Date(end);
+        return `${s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    };
+
+    const handleUpdateLead = async (updates: Partial<Lead>) => {
+        if (!meeting?.lead?.id) return;
+        try {
+            await updateLead(meeting.lead.id, updates);
+            setMeeting(prev => prev ? ({
+                ...prev,
+                lead: {
+                    ...prev.lead!,
+                    ...updates
+                }
+            }) : prev);
+        } catch (error) {
+            console.error('Failed to update lead:', error);
+            Alert.alert('Error', 'Failed to update lead information');
+        }
+    };
+
+    const getStageStyle = (stage: string) => {
+        switch (stage) {
+            case 'Lead':
+            case 'New':
+                return { bg: '#DBEAFE', text: '#1E40AF' };
+            case 'Appointment Booked':
+                return { bg: '#F3E8FF', text: '#6B21A8' };
+            case 'Qualified':
+                return { bg: '#DCFCE7', text: '#166534' };
+            case 'Disqualified':
+                return { bg: '#FEE2E2', text: '#991B1B' };
+            case 'Not Connected':
+                return { bg: '#F3F4F6', text: '#1F2937' };
+            case 'Deal Closed':
+                return { bg: '#D1FAE5', text: '#065F46' };
+            case 'DNP':
+                return { bg: '#FFEDD5', text: '#9A3412' };
+            case 'Follow Up':
+                return { bg: '#CFFAFE', text: '#155E75' };
+            case 'Call Back':
+                return { bg: '#E0E7FF', text: '#3730A3' };
+            case 'Consultation':
+                return { bg: '#EDE9FE', text: '#5B21B6' };
+            case 'Not Interested':
+                return { bg: '#FFE4E6', text: '#9F1239' };
+            case 'Broadcast Done':
+                return { bg: '#CCFBF1', text: '#115E59' };
+            case 'Wrong Number':
+                return { bg: '#FEE2E2', text: '#991B1B' };
+            case 'Payment Received':
+                return { bg: '#DCFCE7', text: '#166534' };
+            default:
+                return { bg: '#F1F5F9', text: '#64748B' };
+        }
+    };
 
     return (
-        <SafeAreaView style={styles.container}>
-            {/* Nav Bar */}
-            <View style={styles.navBar}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                    <MaterialIcons name="chevron-left" size={32} color={COLORS.primary} />
-                    <Text style={styles.backText}>Back</Text>
-                </TouchableOpacity>
-                <Text style={styles.navTitle}>Event Details</Text>
-                <TouchableOpacity style={styles.moreBtn}>
-                    <MaterialIcons name="more-horiz" size={24} color={COLORS.primary} />
-                </TouchableOpacity>
-            </View>
+        <SafeAreaView style={styles.container} edges={['top']}>
+            <ScreenHeader title="Event Details" showBack />
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 {/* Header Information */}
                 <View style={styles.header}>
                     <View style={styles.tagRow}>
                         <View style={styles.categoryBadge}>
-                            <Text style={styles.categoryText}>STRATEGY</Text>
+                            <Text style={styles.categoryText}>{meeting?.status?.toUpperCase() || 'SCHEDULED'}</Text>
                         </View>
-                        <Text style={styles.subtext}>CRM Integration • #{id || '882'}</Text>
+                        <Text style={styles.subtext}>CRM Integration • #{meeting?.id || '882'}</Text>
                     </View>
-                    <Text style={styles.title}>Enterprise Sales Strategy Review</Text>
+                    <Text style={styles.title}>{meeting?.title || 'Enterprise Sales Strategy Review'}</Text>
+                    {meeting?.description && (
+                        <Text style={styles.descriptionText}>{meeting.description}</Text>
+                    )}
 
                     <View style={styles.timeRow}>
                         <View style={styles.calendarIconBg}>
                             <MaterialIcons name="calendar-today" size={18} color={COLORS.primary} />
                         </View>
                         <View>
-                            <Text style={styles.dayText}>Tomorrow</Text>
-                            <Text style={styles.timeRangeText}>10:30 AM - 12:00 PM (1.5h)</Text>
+                            <Text style={styles.dayText}>{meeting ? formatDate(meeting.start_time) : 'Tomorrow'}</Text>
+                            <Text style={styles.timeRangeText}>{meeting ? formatTimeRange(meeting.start_time, meeting.end_time) : '10:30 AM - 12:00 PM (1.5h)'}</Text>
                         </View>
                     </View>
                 </View>
@@ -73,6 +159,7 @@ export default function MeetingDetailsScreen() {
                         <View style={styles.pinBg}>
                             <MaterialIcons name="location-on" size={32} color={COLORS.white} />
                         </View>
+                        {/* Static Map Mock - In real app use react-native-maps */}
                         <Image
                             source={{ uri: 'https://picsum.photos/seed/map/400/150' }}
                             style={styles.mapImage}
@@ -80,8 +167,8 @@ export default function MeetingDetailsScreen() {
                     </View>
                     <View style={styles.locationInfo}>
                         <View style={styles.locationTextContainer}>
-                            <Text style={styles.roomName}>Conference Room A-4</Text>
-                            <Text style={styles.addressText}>300 Mission St, San Francisco</Text>
+                            <Text style={styles.roomName}>{meeting?.location || 'Conference Room A-4'}</Text>
+                            <Text style={styles.addressText}>{meeting?.location ? 'Location details available' : '300 Mission St, San Francisco'}</Text>
                         </View>
                         <TouchableOpacity style={styles.directionsBtn}>
                             <Text style={styles.directionsText}>Directions</Text>
@@ -90,75 +177,78 @@ export default function MeetingDetailsScreen() {
                 </View>
 
                 {/* Attendees Section */}
-                <View style={styles.section}>
-                    <View style={styles.sectionHeader}>
-                        <Text style={styles.sectionTitle}>Attendees</Text>
-                        <View style={styles.countBadge}>
-                            <Text style={styles.countText}>12 Members</Text>
+                {meeting?.lead && (
+                    <View style={styles.section}>
+                        <View style={styles.sectionHeader}>
+                            <Text style={styles.sectionTitle}>Lead Information</Text>
+                            <TouchableOpacity
+                                style={styles.editLeadBtn}
+                                onPress={() => setQuickActionVisible(true)}
+                            >
+                                <MaterialIcons name="edit" size={16} color={COLORS.primary} />
+                                <Text style={styles.editLeadText}>Update</Text>
+                            </TouchableOpacity>
                         </View>
-                    </View>
 
-                    <View style={styles.attendeeList}>
-                        {[
-                            { name: 'Marcus Thorne', role: 'PROJECT LEAD', status: 'ACCEPTED', color: '#DCFCE7', textColor: '#166534', online: true },
-                            { name: 'Sarah Chen', role: 'ACCOUNT EXEC', status: 'PENDING', color: '#FEF3C7', textColor: '#92400E', online: true },
-                            { name: 'David Kim', role: 'SALES OPS', status: 'DECLINED', color: '#FEE2E2', textColor: '#991B1B', online: false },
-                        ].map((person, i) => (
-                            <View key={i} style={styles.attendeeItem}>
-                                <View style={styles.avatarContainer}>
-                                    <Image
-                                        source={{ uri: `https://i.pravatar.cc/100?u=${person.name}` }}
-                                        style={[styles.avatar, !person.online && styles.avatarOffline]}
-                                    />
-                                    {person.online && <View style={styles.statusDot} />}
+                        <View style={styles.attendeeList}>
+                            <View style={styles.attendeeItem}>
+                                <View style={[styles.initialsAvatar, { backgroundColor: COLORS.primary }]}>
+                                    <Text style={styles.avatarText}>
+                                        {meeting.lead.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
+                                    </Text>
                                 </View>
                                 <View style={styles.attendeeInfo}>
-                                    <Text style={styles.attendeeName}>{person.name}</Text>
-                                    <Text style={styles.attendeeRole}>{person.role}</Text>
-                                </View>
-                                <View style={[styles.statusBadge, { backgroundColor: person.color }]}>
-                                    <Text style={[styles.statusBadgeText, { color: person.textColor }]}>{person.status}</Text>
-                                </View>
-                            </View>
-                        ))}
-                    </View>
-
-                    <TouchableOpacity style={styles.showAllBtn}>
-                        <Text style={styles.showAllText}>Show All 12 Attendees</Text>
-                    </TouchableOpacity>
-                </View>
-
-                {/* Agenda Section */}
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Agenda</Text>
-                    <View style={styles.agendaTimeline}>
-                        {[
-                            { time: '10:30 — 10:45 AM', title: 'Q3 Performance Overview', desc: 'Brief summary of sales figures and lead conversion rates from previous quarter. Focusing on major enterprise accounts.', active: true },
-                            { time: '10:45 — 11:30 AM', title: 'Enterprise Pipeline Review', desc: 'Detailed discussion of high-value prospects and resource allocation. Prioritizing Tier 1 targets for the next 4 weeks.', active: false },
-                            { time: '11:30 — 12:00 PM', title: 'Action Items & Next Steps', desc: 'Assigning responsibilities and setting deadlines for the upcoming month.', active: false },
-                        ].map((item, i, arr) => (
-                            <View key={i} style={styles.agendaItem}>
-                                <View style={styles.timelineSidebar}>
-                                    <View style={[styles.timelineNode, item.active && styles.activeNode]}>
-                                        {item.active && <View style={styles.activeNodeDot} />}
+                                    <Text style={styles.attendeeName}>{meeting.lead.name}</Text>
+                                    <View style={styles.leadTags}>
+                                        <View style={[styles.miniBadge, { backgroundColor: getStageStyle(meeting.lead.stage || 'Lead').bg }]}>
+                                            <Text style={[styles.miniBadgeText, { color: getStageStyle(meeting.lead.stage || 'Lead').text }]}>{(meeting.lead.stage || 'LEAD').toUpperCase()}</Text>
+                                        </View>
+                                        <Text style={styles.attendeeRole}>{meeting.lead.phone}</Text>
                                     </View>
-                                    {i < arr.length - 1 && <View style={styles.timelineLine} />}
                                 </View>
-                                <View style={styles.agendaContent}>
-                                    <Text style={[styles.agendaTime, item.active && styles.activeAgendaTime]}>{item.time}</Text>
-                                    <Text style={styles.agendaTitle}>{item.title}</Text>
-                                    <Text style={styles.agendaDesc}>{item.desc}</Text>
-                                </View>
+                                <TouchableOpacity
+                                    style={styles.actionCircleBtn}
+                                    onPress={() => setQuickActionVisible(true)}
+                                >
+                                    <MaterialIcons name="more-vert" size={20} color={COLORS.muted} />
+                                </TouchableOpacity>
                             </View>
-                        ))}
+                        </View>
                     </View>
-                </View>
+                )}
+
+                {/* Questionnaire Section */}
+                {meeting?.questionnaire && meeting.questionnaire.length > 0 && (
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>Event Questions & Answers</Text>
+                        <View style={styles.agendaTimeline}>
+                            {meeting.questionnaire.map((item, i, arr) => (
+                                <View key={i} style={styles.agendaItem}>
+                                    <View style={styles.timelineSidebar}>
+                                        <View style={[styles.timelineNode, i === 0 && styles.activeNode]}>
+                                            {i === 0 && <View style={styles.activeNodeDot} />}
+                                        </View>
+                                        {i < arr.length - 1 && <View style={styles.timelineLine} />}
+                                    </View>
+                                    <View style={styles.agendaContent}>
+                                        <Text style={[styles.agendaTime, i === 0 && styles.activeAgendaTime]}>Q{i + 1}</Text>
+                                        <Text style={styles.agendaTitle}>{item.question}</Text>
+                                        <Text style={styles.agendaDesc}>{item.answer}</Text>
+                                    </View>
+                                </View>
+                            ))}
+                        </View>
+                    </View>
+                )}
 
                 {/* Notes Section */}
                 <View style={[styles.section, { marginBottom: 60 }]}>
                     <View style={styles.sectionHeader}>
                         <Text style={styles.sectionTitle}>Notes</Text>
-                        <TouchableOpacity style={styles.newNoteBtn}>
+                        <TouchableOpacity
+                            style={styles.newNoteBtn}
+                            onPress={() => setQuickActionVisible(true)}
+                        >
                             <MaterialIcons name="add" size={16} color={COLORS.primary} />
                             <Text style={styles.newNoteText}>New Note</Text>
                         </TouchableOpacity>
@@ -171,15 +261,23 @@ export default function MeetingDetailsScreen() {
                                 <View style={styles.noteIconBg}>
                                     <MaterialIcons name="description" size={14} color={COLORS.primary} />
                                 </View>
-                                <Text style={styles.noteMeta}>INTERNAL TEAM NOTE • 2h ago</Text>
+                                <Text style={styles.noteMeta}>QUICK RECAP</Text>
                             </View>
                             <Text style={styles.noteText}>
-                                Please ensure the CRM integration deck is updated with the latest API changes before presenting to the client stakeholders. Focus on the
-                                <Text style={styles.noteLink}> v3 middleware</Text> authentication flow specifically.
+                                {meeting?.lead?.notes || 'Tap "New Note" to add internal comments or meeting highlights to this lead.'}
                             </Text>
                         </View>
                     </View>
                 </View>
+
+                {meeting?.lead && (
+                    <QuickActionModal
+                        visible={quickActionVisible}
+                        onClose={() => setQuickActionVisible(false)}
+                        lead={meeting.lead as any} // Cast to any to handle type mismatch if any
+                        onUpdate={handleUpdateLead}
+                    />
+                )}
             </ScrollView>
         </SafeAreaView>
     );
@@ -188,7 +286,7 @@ export default function MeetingDetailsScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: '#F8FAFC', // Slightly off-white background as seen in design
     },
     navBar: {
         flexDirection: 'row',
@@ -252,6 +350,12 @@ const styles = StyleSheet.create({
         lineHeight: 34,
         marginBottom: 24,
     },
+    descriptionText: {
+        fontSize: 15,
+        color: COLORS.textSecondary,
+        lineHeight: 22,
+        marginBottom: 20,
+    },
     timeRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -295,7 +399,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.3,
         shadowRadius: 8,
-        elevation: 6,
+
     },
     joinBtnText: {
         fontSize: 16,
@@ -317,7 +421,11 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: '#F1F5F9',
-        elevation: 3,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+
     },
     mapPlaceholder: {
         height: 150,
@@ -558,7 +666,11 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: '#F1F5F9',
-        elevation: 2,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.03,
+        shadowRadius: 10,
+
     },
     noteLeftAccent: {
         width: 4,
@@ -594,8 +706,44 @@ const styles = StyleSheet.create({
         lineHeight: 22,
         fontWeight: '500',
     },
-    noteLink: {
-        color: COLORS.primary,
+    initialsAvatar: {
+        width: 48,
+        height: 48,
+        borderRadius: 12,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    avatarText: {
+        color: COLORS.white,
+        fontSize: 16,
+        fontWeight: '800',
+    },
+    leadTags: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 4,
+    },
+    miniBadge: {
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    miniBadgeText: {
+        fontSize: 9,
+        fontWeight: '800',
+    },
+    editLeadBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    editLeadText: {
+        fontSize: 12,
         fontWeight: '700',
+        color: COLORS.primary,
+    },
+    actionCircleBtn: {
+        padding: 8,
     }
 });

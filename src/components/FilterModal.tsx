@@ -32,10 +32,9 @@ interface FilterModalProps {
 export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetSection }: FilterModalProps) => {
     const [statusFilters, setStatusFilters] = useState<FilterOption[]>([
         { id: 'all', label: 'All', selected: true },
-        { id: 'new', label: 'New', selected: false },
-        { id: 'qualified', label: 'Qualified', selected: false },
-        { id: 'contacted', label: 'Contacted', selected: false },
-        { id: 'nurturing', label: 'Nurturing', selected: false },
+        { id: 'Hot', label: 'Hot', selected: false },
+        { id: 'Warm', label: 'Warm', selected: false },
+        { id: 'Cold', label: 'Cold', selected: false },
     ]);
 
     const [sourceFilters, setSourceFilters] = useState<FilterOption[]>([
@@ -55,13 +54,20 @@ export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetS
 
     const [stageFilters, setStageFilters] = useState<FilterOption[]>([
         { id: 'all', label: 'All Stages', selected: true },
-        { id: 'New', label: 'New', selected: false },
-        { id: 'Contacted', label: 'Contacted', selected: false },
+        { id: 'Lead', label: 'Lead', selected: false },
+        { id: 'Appointment Booked', label: 'Appointment Booked', selected: false },
         { id: 'Qualified', label: 'Qualified', selected: false },
-        { id: 'Proposal', label: 'Proposal', selected: false },
-        { id: 'Negotiation', label: 'Negotiation', selected: false },
-        { id: 'Closed Won', label: 'Closed Won', selected: false },
-        { id: 'Closed Lost', label: 'Closed Lost', selected: false },
+        { id: 'Disqualified', label: 'Disqualified', selected: false },
+        { id: 'Not Connected', label: 'Not Connected', selected: false },
+        { id: 'Deal Closed', label: 'Deal Closed', selected: false },
+        { id: 'DNP', label: 'DNP', selected: false },
+        { id: 'Follow Up', label: 'Follow Up', selected: false },
+        { id: 'Call Back', label: 'Call Back', selected: false },
+        { id: 'Consultation', label: 'Consultation', selected: false },
+        { id: 'Not Interested', label: 'Not Interested', selected: false },
+        { id: 'Broadcast Done', label: 'Broadcast Done', selected: false },
+        { id: 'Wrong Number', label: 'Wrong Number', selected: false },
+        { id: 'Payment Received', label: 'Payment Received', selected: false },
     ]);
 
     useEffect(() => {

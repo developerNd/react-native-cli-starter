@@ -1,29 +1,37 @@
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import React, { useState, useEffect } from 'react';
 import {
-    ActivityIndicator,
     FlatList,
-    Image,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
     TextInput,
+    ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ScreenHeader } from '../components/ScreenHeader';
-import { BORDER_RADIUS, COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../constants/theme';
-import { getMeetings, Meeting } from '../lib/api';
 import { useNavigation } from '@react-navigation/native';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { BORDER_RADIUS, COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../../constants/theme';
+import { getLeads, getMeetings, Lead, Meeting } from '../../lib/api';
 
-const RECENT_SEARCHES_KEY = '@meeting_recent_searches';
+const RECENT_SEARCHES_KEY = '@global_recent_searches';
 const MAX_RECENT_SEARCHES = 5;
 
-export default function MeetingsSearchScreen() {
+interface SearchResult {
+    id: string;
+    title: string;
+    subtitle: string;
+    type: 'lead' | 'meeting';
+    icon: string;
+    data: Lead | Meeting;
+}
+
+export default function SearchScreen() {
     const navigation = useNavigation<any>();
     const [searchQuery, setSearchQuery] = useState('');
-    const [filteredResults, setFilteredResults] = useState<Meeting[]>([]);
+    const [filteredResults, setFilteredResults] = useState<SearchResult[]>([]);
     const [loading, setLoading] = useState(false);
     const [recentSearches, setRecentSearches] = useState<string[]>([]);
 
@@ -48,14 +56,8 @@ export default function MeetingsSearchScreen() {
             if (!trimmedQuery) return;
 
             let searches = [...recentSearches];
-
-            // Remove if already exists
             searches = searches.filter(s => s.toLowerCase() !== trimmedQuery.toLowerCase());
-
-            // Add to beginning
             searches.unshift(trimmedQuery);
-
-            // Keep only MAX_RECENT_SEARCHES
             searches = searches.slice(0, MAX_RECENT_SEARCHES);
 
             setRecentSearches(searches);
@@ -79,16 +81,46 @@ export default function MeetingsSearchScreen() {
         if (query.trim()) {
             try {
                 setLoading(true);
-                const data: any = await getMeetings({ search: query, per_page: 50 });
-                if (data && data.data) {
-                    setFilteredResults(data.data);
-                } else if (Array.isArray(data)) {
-                    setFilteredResults(data);
-                } else {
-                    setFilteredResults([]);
-                }
 
-                // Save to recent searches
+                // Search both leads and meetings
+                const [leadsResponse, meetingsResponse]: any = await Promise.all([
+                    getLeads({ search: query, per_page: 20 }),
+                    getMeetings({ search: query, per_page: 20 })
+                ]);
+
+                const results: SearchResult[] = [];
+
+                // Process leads
+                const leads = leadsResponse?.data || (Array.isArray(leadsResponse) ? leadsResponse : []);
+                leads.forEach((lead: Lead) => {
+                    results.push({
+                        id: `lead-${lead.id}`,
+                        title: lead.name,
+                        subtitle: `Lead • ${lead.stage || 'No Stage'} • ${lead.phone || 'No Phone'}`,
+                        type: 'lead',
+                        icon: 'person',
+                        data: lead
+                    });
+                });
+
+                // Process meetings
+                const meetings = meetingsResponse?.data || (Array.isArray(meetingsResponse) ? meetingsResponse : []);
+                meetings.forEach((meeting: Meeting) => {
+                    const meetingDate = new Date(meeting.start_time);
+                    const dateStr = meetingDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                    const timeStr = meetingDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+                    results.push({
+                        id: `meeting-${meeting.id}`,
+                        title: meeting.title,
+                        subtitle: `Meeting • ${dateStr} ${timeStr} • ${meeting.location || 'No Location'}`,
+                        type: 'meeting',
+                        icon: 'event',
+                        data: meeting
+                    });
+                });
+
+                setFilteredResults(results);
                 await saveRecentSearch(query);
             } catch (error) {
                 console.error('Search error:', error);
@@ -101,86 +133,38 @@ export default function MeetingsSearchScreen() {
         }
     };
 
-    const getMeetingType = (meeting: Meeting): 'today' | 'upcoming' | 'past' => {
-        const now = new Date();
-        const meetingDate = new Date(meeting.start_time);
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const meetingDay = new Date(meetingDate.getFullYear(), meetingDate.getMonth(), meetingDate.getDate());
-
-        if (meetingDay.getTime() === today.getTime()) return 'today';
-        if (meetingDate > now) return 'upcoming';
-        return 'past';
-    };
-
     const getTypeColor = (type: string) => {
         switch (type) {
-            case 'today': return COLORS.coral;
-            case 'upcoming': return COLORS.primary;
-            case 'past': return COLORS.slate[400];
+            case 'lead': return COLORS.primary;
+            case 'meeting': return COLORS.coral;
             default: return COLORS.slate[400];
         }
     };
 
-    const getTypeLabel = (type: string) => {
-        switch (type) {
-            case 'today': return 'Today';
-            case 'upcoming': return 'Upcoming';
-            case 'past': return 'Past';
-            default: return '';
+    const handleResultPress = (item: SearchResult) => {
+        if (item.type === 'lead') {
+            navigation.navigate('LeadProfile', { id: (item.data as Lead).id });
+        } else if (item.type === 'meeting') {
+            navigation.navigate('MeetingDetails', { meeting: item.data });
         }
     };
 
-    const formatTime = (dateString: string) => {
-        const date = new Date(dateString);
-        const now = new Date();
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const meetingDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-        const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
-        if (meetingDay.getTime() === today.getTime()) {
-            return `Today, ${timeStr}`;
-        } else if (meetingDay.getTime() === today.getTime() + 86400000) {
-            return `Tomorrow, ${timeStr}`;
-        } else if (meetingDay.getTime() === today.getTime() - 86400000) {
-            return `Yesterday, ${timeStr}`;
-        } else {
-            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + `, ${timeStr}`;
-        }
-    };
-
-    const renderMeetingResult = ({ item }: { item: Meeting }) => {
-        const type = getMeetingType(item);
-        const typeColor = getTypeColor(type);
-        return (
-            <TouchableOpacity
-                style={styles.resultItem}
-                activeOpacity={0.7}
-                onPress={() => navigation.navigate('MeetingDetails', { meeting: item })}
-            >
-                <View style={[styles.iconContainer, { backgroundColor: typeColor }]}>
-                    <Text style={styles.avatarText}>
-                        {item.title.substring(0, 2).toUpperCase()}
-                    </Text>
-                </View>
-                <View style={styles.resultContent}>
-                    <View style={styles.titleRow}>
-                        <Text style={styles.resultTitle}>{item.title}</Text>
-                        <View style={[styles.typeBadge, { backgroundColor: `${typeColor}20` }]}>
-                            <Text style={[styles.typeText, { color: typeColor }]}>
-                                {getTypeLabel(type)}
-                            </Text>
-                        </View>
-                    </View>
-                    <Text style={styles.resultTime}>{formatTime(item.start_time)}</Text>
-                    <Text style={styles.resultSubtitle}>
-                        {item.location} • {item.lead?.name || 'No attendee'}
-                    </Text>
-                </View>
-                <MaterialIcons name="chevron-right" size={24} color={COLORS.slate[300]} />
-            </TouchableOpacity>
-        );
-    };
+    const renderSearchResult = ({ item }: { item: SearchResult }) => (
+        <TouchableOpacity
+            style={styles.resultItem}
+            activeOpacity={0.7}
+            onPress={() => handleResultPress(item)}
+        >
+            <View style={[styles.iconContainer, { backgroundColor: `${getTypeColor(item.type)}15` }]}>
+                <MaterialIcons name={item.icon as any} size={24} color={getTypeColor(item.type)} />
+            </View>
+            <View style={styles.resultContent}>
+                <Text style={styles.resultTitle}>{item.title}</Text>
+                <Text style={styles.resultSubtitle}>{item.subtitle}</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={24} color={COLORS.slate[300]} />
+        </TouchableOpacity>
+    );
 
     const renderRecentSearch = (search: string, index: number) => (
         <TouchableOpacity
@@ -196,8 +180,8 @@ export default function MeetingsSearchScreen() {
 
     const renderEmptyState = () => (
         <View style={styles.emptyContainer}>
-            <MaterialIcons name="event-busy" size={64} color={COLORS.slate[300]} />
-            <Text style={styles.emptyTitle}>No Meetings Found</Text>
+            <MaterialIcons name="search" size={64} color={COLORS.slate[300]} />
+            <Text style={styles.emptyTitle}>No Results Found</Text>
             <Text style={styles.emptyText}>Try searching with different keywords</Text>
         </View>
     );
@@ -216,8 +200,8 @@ export default function MeetingsSearchScreen() {
                 <View style={styles.listContainer}>
                     <FlatList
                         data={filteredResults}
-                        renderItem={renderMeetingResult}
-                        keyExtractor={(item) => `meeting-${item.id}`}
+                        renderItem={renderSearchResult}
+                        keyExtractor={(item) => item.id}
                         ListEmptyComponent={renderEmptyState}
                         contentContainerStyle={filteredResults.length === 0 && styles.emptyList}
                         showsVerticalScrollIndicator={false}
@@ -252,7 +236,7 @@ export default function MeetingsSearchScreen() {
 
     return (
         <SafeAreaView style={styles.container} edges={['top']}>
-            <ScreenHeader title="Search Meetings" showBack />
+            <ScreenHeader title="Search" showBack />
 
             {/* Enhanced Search Input */}
             <View style={styles.searchContainer}>
@@ -260,7 +244,7 @@ export default function MeetingsSearchScreen() {
                     <MaterialIcons name="search" size={20} color={COLORS.primary} />
                     <TextInput
                         style={styles.searchInput}
-                        placeholder="Search meetings, location, description..."
+                        placeholder="Search leads, meetings..."
                         placeholderTextColor={COLORS.slate[400]}
                         value={searchQuery}
                         onChangeText={handleSearch}
@@ -290,7 +274,7 @@ const styles = StyleSheet.create({
     searchContainer: {
         paddingHorizontal: SPACING.xl,
         paddingVertical: SPACING.lg,
-        // backgroundColor: COLORS.white,
+        backgroundColor: COLORS.white,
         borderBottomWidth: 1,
         borderBottomColor: COLORS.border,
     },
@@ -335,42 +319,15 @@ const styles = StyleSheet.create({
         borderRadius: BORDER_RADIUS.xl,
         justifyContent: 'center',
         alignItems: 'center',
-        overflow: 'hidden',
-    },
-    avatarText: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: COLORS.white,
     },
     resultContent: {
         flex: 1,
         gap: 4,
     },
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: SPACING.sm,
-    },
     resultTitle: {
-        flex: 1,
         fontSize: FONT_SIZES.md,
         fontWeight: FONT_WEIGHTS.semibold,
         color: COLORS.text,
-    },
-    typeBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: BORDER_RADIUS.md,
-    },
-    typeText: {
-        fontSize: FONT_SIZES.xs,
-        fontWeight: FONT_WEIGHTS.bold,
-    },
-    resultTime: {
-        fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.medium,
-        color: COLORS.primary,
     },
     resultSubtitle: {
         fontSize: FONT_SIZES.sm,

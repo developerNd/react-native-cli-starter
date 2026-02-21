@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { Alert, StyleSheet, View, ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Notification, NotificationList } from '../components/NotificationList';
-import { ScreenHeader } from '../components/ScreenHeader';
-import { COLORS } from '../constants/theme';
-import { getLeads, getMeetings, Lead, Meeting } from '../lib/api';
+import { Notification, NotificationList } from '../../components/NotificationList';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { COLORS } from '../../constants/theme';
+import { getLeads, getMeetings, Lead, Meeting } from '../../lib/api';
 
 export default function NotificationsScreen() {
     const navigation = useNavigation<any>();

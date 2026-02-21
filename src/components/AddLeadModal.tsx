@@ -17,12 +17,20 @@ interface AddLeadModalProps {
     onSubmit: (leadData: any) => void;
 }
 
+const STAGES = [
+    'Lead', 'Appointment Booked', 'Qualified', 'Disqualified',
+    'Not Connected', 'Deal Closed', 'DNP', 'Follow Up',
+    'Call Back', 'Consultation', 'Not Interested',
+    'Broadcast Done', 'Wrong Number', 'Payment Received'
+];
+
 export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) => {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
     const [company, setCompany] = useState('');
     const [source, setSource] = useState('');
+    const [stage, setStage] = useState('Lead');
     const [notes, setNotes] = useState('');
 
     const handleSubmit = () => {
@@ -32,6 +40,7 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
             phone,
             company,
             source,
+            stage,
             notes,
         });
         // Reset form
@@ -40,6 +49,7 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
         setPhone('');
         setCompany('');
         setSource('');
+        setStage('Lead');
         setNotes('');
         onClose();
     };
@@ -97,6 +107,31 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
                         {renderInput('Phone Number', phone, setPhone, '+1 234 567 8900', 'phone', 'phone-pad')}
                         {renderInput('Company', company, setCompany, 'Acme Corp', 'business')}
                         {renderInput('Lead Source', source, setSource, 'Website, Referral, etc.', 'source')}
+
+                        <View style={styles.inputGroup}>
+                            <Text style={styles.inputLabel}>Initial Stage</Text>
+                            <ScrollView
+                                horizontal
+                                showsHorizontalScrollIndicator={false}
+                                contentContainerStyle={styles.stagePicker}
+                            >
+                                {STAGES.map((s) => (
+                                    <TouchableOpacity
+                                        key={s}
+                                        style={[
+                                            styles.stageChip,
+                                            stage === s && styles.stageChipActive
+                                        ]}
+                                        onPress={() => setStage(s)}
+                                    >
+                                        <Text style={[
+                                            styles.stageChipText,
+                                            stage === s && styles.stageChipTextActive
+                                        ]}>{s}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </ScrollView>
+                        </View>
 
                         <View style={styles.inputGroup}>
                             <Text style={styles.inputLabel}>Notes</Text>
@@ -255,6 +290,30 @@ const styles = StyleSheet.create({
     submitText: {
         fontSize: FONT_SIZES.md,
         fontWeight: FONT_WEIGHTS.extrabold,
+        color: COLORS.white,
+    },
+    stagePicker: {
+        gap: SPACING.sm,
+        paddingBottom: SPACING.xs,
+    },
+    stageChip: {
+        paddingHorizontal: SPACING.lg,
+        paddingVertical: 10,
+        borderRadius: BORDER_RADIUS.xl,
+        backgroundColor: COLORS.background,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+    },
+    stageChipActive: {
+        backgroundColor: COLORS.primary,
+        borderColor: COLORS.primary,
+    },
+    stageChipText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: COLORS.textSecondary,
+    },
+    stageChipTextActive: {
         color: COLORS.white,
     },
 });

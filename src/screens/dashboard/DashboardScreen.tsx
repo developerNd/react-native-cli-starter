@@ -1,26 +1,32 @@
-import { useNavigation } from '@react-navigation/native';
-import React from 'react';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import React, { useState, useCallback } from 'react';
 import {
     ScrollView,
     StatusBar,
     StyleSheet,
     Text,
     TouchableOpacity,
-    View
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 // Theme & Components
-import { EventCard } from '../components/Dashboard/EventCard';
-import { ProfileHeader } from '../components/Dashboard/ProfileHeader';
-import { QuickAction } from '../components/Dashboard/QuickAction';
-import { RevenueCard } from '../components/Dashboard/RevenueCard';
-import { SectionHeader } from '../components/Dashboard/SectionHeader';
-import { StatBox } from '../components/Dashboard/StatBox';
-import { COLORS, SPACING } from '../constants/theme';
+import { EventCard } from '../../components/Dashboard/EventCard';
+import { ProfileHeader } from '../../components/Dashboard/ProfileHeader';
+import { QuickAction } from '../../components/Dashboard/QuickAction';
+import { RevenueCard } from '../../components/Dashboard/RevenueCard';
+import { SectionHeader } from '../../components/Dashboard/SectionHeader';
+import { StatBox } from '../../components/Dashboard/StatBox';
+import { Skeleton } from '../../components/common/Skeleton';
+import { COLORS, SPACING } from '../../constants/theme';
+import { getLeads, getMeetings, Meeting } from '../../lib/api';
 
 export default function DashboardScreen() {
     const navigation = useNavigation<any>();
+    const [activeLeadsCount, setActiveLeadsCount] = useState<number>(0);
+    const [closedDealsCount, setClosedDealsCount] = useState<number>(0);
+    const [upcomingEvents, setUpcomingEvents] = useState<Meeting[]>([]);
+    const [loading, setLoading] = useState(true);
 
     const quickActions = [
         { name: 'Add Lead', icon: 'person-add', path: 'Leads' },
@@ -28,6 +34,37 @@ export default function DashboardScreen() {
         { name: 'Connect', icon: 'settings-input-component', path: 'Integrations' },
         { name: 'Reports', icon: 'assessment', path: 'LeadReports' }
     ];
+
+    const fetchDashboardData = useCallback(async () => {
+        try {
+            setLoading(true);
+            const [leadsRes, dealsRes, meetingsRes] = await Promise.all([
+                getLeads({ per_page: 1 }),
+                getLeads({ stage: ['Deal Closed', 'Payment Received'], per_page: 1 }),
+                getMeetings({ per_page: 2 })
+            ]);
+
+            if (leadsRes) {
+                setActiveLeadsCount(leadsRes.total || leadsRes.meta?.total || 0);
+            }
+            if (dealsRes) {
+                setClosedDealsCount(dealsRes.total || dealsRes.meta?.total || 0);
+            }
+            if (meetingsRes) {
+                setUpcomingEvents(Array.isArray(meetingsRes) ? meetingsRes.slice(0, 2) : (meetingsRes.data?.slice(0, 2) || []));
+            }
+        } catch (error) {
+            console.error('Failed to fetch dashboard data:', error);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            fetchDashboardData();
+        }, [fetchDashboardData])
+    );
 
     return (
         <SafeAreaView style={styles.container}>
@@ -56,7 +93,8 @@ export default function DashboardScreen() {
                 <View style={styles.statsGrid}>
                     <StatBox
                         label="Active Leads"
-                        value="124"
+                        value={loading ? "..." : activeLeadsCount.toString()}
+                        loading={loading}
                         icon="group"
                         iconColor="#059669"
                         bgColor={COLORS.successLight}
@@ -64,7 +102,8 @@ export default function DashboardScreen() {
                     />
                     <StatBox
                         label="Closed Deals"
-                        value="18"
+                        value={loading ? "..." : closedDealsCount.toString()}
+                        loading={loading}
                         icon="handshake"
                         iconColor="#D97706"
                         bgColor={COLORS.warningLight}
@@ -94,9 +133,13 @@ export default function DashboardScreen() {
                         title="UPCOMING"
                         rightElement={
                             <View style={styles.upcomingRight}>
-                                <View style={styles.countBadge}>
-                                    <Text style={styles.countText}>2</Text>
-                                </View>
+                                {loading ? (
+                                    <Skeleton width={20} height={20} borderRadius={10} />
+                                ) : upcomingEvents.length > 0 && (
+                                    <View style={styles.countBadge}>
+                                        <Text style={styles.countText}>{upcomingEvents.length}</Text>
+                                    </View>
+                                )}
                                 <TouchableOpacity onPress={() => navigation.navigate('Meetings')}>
                                     <Text style={styles.seeAllText}>SEE ALL</Text>
                                 </TouchableOpacity>
@@ -104,13 +147,27 @@ export default function DashboardScreen() {
                         }
                     />
 
-                    <EventCard
-                        title="Acme Corp Discovery"
-                        month="Nov"
-                        day="14"
-                        timeRange="02:30 PM - 03:00 PM"
-                        onPress={() => navigation.navigate('Meetings')}
-                    />
+                    {loading ? (
+                        <View style={{ gap: SPACING.md }}>
+                            <Skeleton height={80} borderRadius={16} />
+                            <Skeleton height={80} borderRadius={16} />
+                        </View>
+                    ) : (
+                        upcomingEvents.length > 0 ? (
+                            upcomingEvents.map((event) => (
+                                <EventCard
+                                    key={event.id}
+                                    title={event.title}
+                                    month={new Date(event.start_time).toLocaleString('en-US', { month: 'short' })}
+                                    day={new Date(event.start_time).getDate().toString()}
+                                    timeRange={`${new Date(event.start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })} - ${new Date(event.end_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`}
+                                    onPress={() => navigation.navigate('Meetings')}
+                                />
+                            ))
+                        ) : (
+                            <Text style={{ textAlign: 'center', marginTop: 20, color: COLORS.muted }}>No upcoming events</Text>
+                        )
+                    )}
                 </View>
             </ScrollView>
         </SafeAreaView>

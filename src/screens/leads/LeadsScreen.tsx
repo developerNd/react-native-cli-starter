@@ -15,16 +15,17 @@ import {
 } from 'react-native';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AddLeadModal } from '../components/AddLeadModal';
-import { BulkAssignModal } from '../components/BulkAssignModal';
-import { FilterModal } from '../components/FilterModal';
-import { ImportExportModal } from '../components/ImportExportModal';
-import { LeadsDrawer } from '../components/LeadsDrawer';
-import { QuickActionModal } from '../components/QuickActionModal';
-import { CustomAlert, AlertType } from '../components/CustomAlert';
-import { BORDER_RADIUS, COLORS, SPACING } from '../constants/theme';
+import { AddLeadModal } from '../../components/AddLeadModal';
+import { BulkAssignModal } from '../../components/BulkAssignModal';
+import { FilterModal } from '../../components/FilterModal';
+import { ImportExportModal } from '../../components/ImportExportModal';
+import { LeadsDrawer } from '../../components/LeadsDrawer';
+import { QuickActionModal } from '../../components/QuickActionModal';
+import { CustomAlert, AlertType } from '../../components/CustomAlert';
+import { Skeleton } from '../../components/common/Skeleton';
+import { BORDER_RADIUS, COLORS, SPACING } from '../../constants/theme';
 
-import { getLeads, createLead, updateLead, Lead } from '../lib/api';
+import { getLeads, createLead, updateLead, Lead } from '../../lib/api';
 
 export default function LeadsScreen() {
     const [search, setSearch] = useState('');
@@ -76,17 +77,21 @@ export default function LeadsScreen() {
     const [totalLeads, setTotalLeads] = useState(0);
 
     const fetchLeads = async (pageNum: number = 1, shouldAppend: boolean = false) => {
-        if (loadingMore) return; // Prevent multiple calls
+        if (loadingMore) return;
 
         try {
             if (pageNum === 1) setLoading(true);
             else setLoadingMore(true);
 
+            // Interface with API using joined strings for multi-select filters
+            const statusParam = appliedFilters.status.includes('all') ? undefined : appliedFilters.status.join(',');
+            const stageParam = appliedFilters.stage.includes('all') ? undefined : appliedFilters.stage.join(',');
+
             const response = await getLeads({
                 search,
                 page: pageNum,
-                status: appliedFilters.status.includes('all') ? undefined : appliedFilters.status,
-                stage: appliedFilters.stage.includes('all') ? undefined : appliedFilters.stage,
+                status: statusParam,
+                stage: stageParam,
             });
 
             let newLeads: Lead[] = [];
@@ -108,7 +113,6 @@ export default function LeadsScreen() {
 
             if (shouldAppend) {
                 setLeads(prev => {
-                    // Filter out duplicates based on ID
                     const existingIds = new Set(prev.map(l => l.id));
                     const uniqueNewLeads = newLeads.filter(l => !existingIds.has(l.id));
                     return [...prev, ...uniqueNewLeads];
@@ -121,7 +125,7 @@ export default function LeadsScreen() {
             setPage(pageNum);
 
         } catch (error) {
-            // Failed to fetch leads
+            console.error('Fetch Leads Error:', error);
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -270,10 +274,8 @@ export default function LeadsScreen() {
     };
 
     const handleApplyFilters = (filters: any) => {
+        // Just update state, useEffect will handle the fetch automatically
         setAppliedFilters(filters);
-        // Refresh leads with new filters
-        setPage(1);
-        fetchLeads(1, false); // You might need to update fetchLeads to accept filters
     };
 
     const handleAddLead = async (data: any) => {
@@ -346,7 +348,7 @@ export default function LeadsScreen() {
                     <View>
                         <Text style={styles.headerTitle}>Leads ({totalLeads})</Text>
                         <Text style={styles.headerSubtitle}>
-                            {leads.length} of {totalLeads} Records
+                            {loading ? 'Searching...' : `${leads.length} of ${totalLeads} Records`}
                         </Text>
                     </View>
                     <TouchableOpacity style={styles.profileBtn} onPress={handleProfilePress}>
@@ -438,9 +440,28 @@ export default function LeadsScreen() {
 
             {/* Lead List */}
             {loading ? (
-                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                    <ActivityIndicator size="large" color={COLORS.primary} />
-                </View>
+                <ScrollView contentContainerStyle={styles.listContent}>
+                    {[1, 2, 3, 4, 5].map((i) => (
+                        <View key={i} style={[styles.leadCard, { gap: 12 }]}>
+                            <View style={{ flexDirection: 'row', gap: 12 }}>
+                                <Skeleton width={48} height={48} borderRadius={12} />
+                                <View style={{ flex: 1, gap: 8 }}>
+                                    <Skeleton width="60%" height={16} />
+                                    <Skeleton width="40%" height={12} />
+                                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                                        <Skeleton width={60} height={20} borderRadius={8} />
+                                        <Skeleton width={60} height={20} borderRadius={8} />
+                                    </View>
+                                </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                                <Skeleton width="30%" height={32} borderRadius={8} />
+                                <Skeleton width="30%" height={32} borderRadius={8} />
+                                <Skeleton width="30%" height={32} borderRadius={8} />
+                            </View>
+                        </View>
+                    ))}
+                </ScrollView>
             ) : (
                 <FlatList
                     data={leads}

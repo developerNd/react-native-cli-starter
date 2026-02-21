@@ -24,19 +24,19 @@ interface QuickActionModalProps {
 
 export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActionModalProps) => {
     const [loading, setLoading] = useState(false);
-    const [accordion, setAccordion] = useState<'status' | 'stage' | 'note' | null>(null);
+    const [accordion, setAccordion] = useState<'status' | 'stage' | 'notes' | null>(null);
 
     // Form State
     const [status, setStatus] = useState('');
     const [stage, setStage] = useState('');
-    const [note, setNote] = useState('');
+    const [notes, setNotes] = useState('');
 
     useEffect(() => {
         if (visible && lead) {
             setAccordion(null);
             setStatus(lead.status || '');
             setStage(lead.stage || '');
-            setNote(''); // Notes are usually appended, not edited from scratch unless we fetch existing notes. 
+            setNotes(''); // Notes are usually appended, not edited from scratch unless we fetch existing notes. 
             // Assuming 'Add Note' behavior here.
         }
     }, [visible, lead]);
@@ -49,13 +49,9 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
 
             // Construct updates
             const updates: Partial<Lead> = {};
-            if (status !== lead.status) updates.status = status as any;
-            if (stage !== lead.stage) updates.stage = stage;
-            // Note is handled differently usually, but let's pass it. 
-            // The UpdateLeadDto likely needs to handle 'note' or we send it as a separate call?
-            // User asked to "give save and cancel button", implies one action.
-            // I'll pass it in updates, `LeadsScreen` will handle logic.
-            if (note.trim()) (updates as any).note = note;
+            if (status && status !== lead.status) updates.status = status as any;
+            if (stage && stage !== lead.stage) updates.stage = stage;
+            if (notes.trim()) updates.notes = notes;
 
             // If no changes, just close
             if (Object.keys(updates).length === 0) {
@@ -63,14 +59,8 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
                 return;
             }
 
-            // Include required fields to satisfy strict backend validation if needed
-            // "The name field is required" error implies PUT needs full object.
-            const fullPayload = {
-                ...lead,
-                ...updates
-            };
-
-            await onUpdate(fullPayload);
+            // Send only updates now that backend handles 'sometimes|nullable'
+            await onUpdate(updates);
             onClose();
         } catch (error) {
             console.error('Failed to update:', error);
@@ -203,13 +193,20 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
 
                                 {accordion === 'stage' && (
                                     <View style={styles.optionsList}>
-                                        <StageOption value="New" label="New" />
-                                        <StageOption value="Contacted" label="Contacted" />
+                                        <StageOption value="Lead" label="Lead" />
+                                        <StageOption value="Appointment Booked" label="Appointment Booked" />
                                         <StageOption value="Qualified" label="Qualified" />
-                                        <StageOption value="Proposal" label="Proposal" />
-                                        <StageOption value="Negotiation" label="Negotiation" />
-                                        <StageOption value="Closed Won" label="Closed Won" />
-                                        <StageOption value="Closed Lost" label="Closed Lost" />
+                                        <StageOption value="Disqualified" label="Disqualified" />
+                                        <StageOption value="Not Connected" label="Not Connected" />
+                                        <StageOption value="Deal Closed" label="Deal Closed" />
+                                        <StageOption value="DNP" label="DNP" />
+                                        <StageOption value="Follow Up" label="Follow Up" />
+                                        <StageOption value="Call Back" label="Call Back" />
+                                        <StageOption value="Consultation" label="Consultation" />
+                                        <StageOption value="Not Interested" label="Not Interested" />
+                                        <StageOption value="Broadcast Done" label="Broadcast Done" />
+                                        <StageOption value="Wrong Number" label="Wrong Number" />
+                                        <StageOption value="Payment Received" label="Payment Received" />
                                     </View>
                                 )}
                             </View>
@@ -218,20 +215,20 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
                             <View style={styles.section}>
                                 <TouchableOpacity
                                     style={styles.sectionHeader}
-                                    onPress={() => setAccordion(accordion === 'note' ? null : 'note')}
+                                    onPress={() => setAccordion(accordion === 'notes' ? null : 'notes')}
                                 >
                                     <View style={styles.sectionTitleRow}>
                                         <MaterialIcons name="note-add" size={20} color={COLORS.success} />
                                         <Text style={styles.sectionTitle}>Add Note</Text>
                                     </View>
                                     <MaterialIcons
-                                        name={accordion === 'note' ? "expand-less" : "expand-more"}
+                                        name={accordion === 'notes' ? "expand-less" : "expand-more"}
                                         size={20}
                                         color={COLORS.muted}
                                     />
                                 </TouchableOpacity>
 
-                                {accordion === 'note' && (
+                                {accordion === 'notes' && (
                                     <View style={styles.noteContainer}>
                                         <TextInput
                                             style={styles.noteInput}
@@ -239,13 +236,13 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
                                             placeholderTextColor={COLORS.muted}
                                             multiline
                                             numberOfLines={3}
-                                            value={note}
-                                            onChangeText={setNote}
+                                            value={notes}
+                                            onChangeText={setNotes}
                                         />
                                         <TouchableOpacity
-                                            style={[styles.saveNoteBtn, !note.trim() && styles.disabledBtn]}
+                                            style={[styles.saveNoteBtn, !notes.trim() && styles.disabledBtn]}
                                             onPress={() => setAccordion(null)}
-                                            disabled={!note.trim()}
+                                            disabled={!notes.trim()}
                                         >
                                             <Text style={styles.saveNoteText}>Done</Text>
                                         </TouchableOpacity>

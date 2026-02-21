@@ -13,10 +13,10 @@ import {
     Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScreenHeader } from '../components/ScreenHeader';
-import { COLORS } from '../constants/theme';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { COLORS } from '../../constants/theme';
 
-import { getLead, Lead } from '../lib/api';
+import { getLead, Lead } from '../../lib/api';
 
 export default function LeadProfileScreen() {
     const navigation = useNavigation<any>();

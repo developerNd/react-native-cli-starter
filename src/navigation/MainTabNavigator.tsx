@@ -1,30 +1,26 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../constants/theme';
 
 // Import Screens
-import DashboardScreen from '../screens/DashboardScreen';
-import LeadsScreen from '../screens/LeadsScreen';
-import MeetingsScreen from '../screens/MeetingsScreen';
-import LiveChatScreen from '../screens/LiveChatScreen';
-import SettingsScreen from '../screens/SettingsScreen';
+import DashboardScreen from '../screens/dashboard/DashboardScreen';
+import LeadsScreen from '../screens/leads/LeadsScreen';
+import MeetingsScreen from '../screens/meetings/MeetingsScreen';
+import ChatScreen from '../screens/chat/LiveChatScreen';
+import SettingsScreen from '../screens/settings/SettingsScreen';
 
 const Tab = createBottomTabNavigator();
 
-/**
- * Main Tab Navigator
- * Updated to match Expo design with Dashboard, Leads, Meetings, Chat, Settings
- */
 const MainTabNavigator = () => {
   return (
     <Tab.Navigator
       screenOptions={{
+        headerShown: false,
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.slate[400],
         tabBarShowLabel: true,
-        headerShown: false,
         tabBarStyle: {
           backgroundColor: COLORS.white,
           borderTopWidth: 1,
@@ -36,15 +32,15 @@ const MainTabNavigator = () => {
           shadowOffset: { width: 0, height: -4 },
           shadowOpacity: 0.05,
           shadowRadius: 10,
-          elevation: 0, // Prevent Android crash
+          elevation: 0,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '700',
           marginTop: 4,
         },
-      }}>
-
+      }}
+    >
       <Tab.Screen
         name="Dashboard"
         component={DashboardScreen}
@@ -52,12 +48,11 @@ const MainTabNavigator = () => {
           tabBarLabel: 'Home',
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? styles.activeTabBg : styles.inactiveTabIcon}>
-              <Icon name={focused ? "grid" : "grid-outline"} size={22} color={color} />
+              <Ionicons name={focused ? "grid" : "grid-outline"} size={22} color={color} />
             </View>
           ),
         }}
       />
-
       <Tab.Screen
         name="Leads"
         component={LeadsScreen}
@@ -65,12 +60,11 @@ const MainTabNavigator = () => {
           tabBarLabel: 'Leads',
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? styles.activeTabBg : styles.inactiveTabIcon}>
-              <Icon name={focused ? "people" : "people-outline"} size={22} color={color} />
+              <Ionicons name={focused ? "people" : "people-outline"} size={22} color={color} />
             </View>
           ),
         }}
       />
-
       <Tab.Screen
         name="Meetings"
         component={MeetingsScreen}
@@ -78,25 +72,23 @@ const MainTabNavigator = () => {
           tabBarLabel: 'Meetings',
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? styles.activeTabBg : styles.inactiveTabIcon}>
-              <Icon name={focused ? "calendar" : "calendar-outline"} size={22} color={color} />
+              <Ionicons name={focused ? "calendar" : "calendar-outline"} size={22} color={color} />
             </View>
           ),
         }}
       />
-
       <Tab.Screen
-        name="LiveChat"
-        component={LiveChatScreen}
+        name="Chat"
+        component={ChatScreen}
         options={{
           tabBarLabel: 'Chat',
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? styles.activeTabBg : styles.inactiveTabIcon}>
-              <Icon name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"} size={22} color={color} />
+              <Ionicons name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"} size={22} color={color} />
             </View>
           ),
         }}
       />
-
       <Tab.Screen
         name="Settings"
         component={SettingsScreen}
@@ -104,19 +96,18 @@ const MainTabNavigator = () => {
           tabBarLabel: 'Settings',
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? styles.activeTabBg : styles.inactiveTabIcon}>
-              <Icon name={focused ? "settings" : "settings-outline"} size={22} color={color} />
+              <Ionicons name={focused ? "settings" : "settings-outline"} size={22} color={color} />
             </View>
           ),
         }}
       />
-
     </Tab.Navigator>
   );
 };
 
 const styles = StyleSheet.create({
   activeTabBg: {
-    backgroundColor: 'rgba(26, 35, 126, 0.1)', // COLORS.primary + opacity
+    backgroundColor: 'rgba(26, 35, 126, 0.1)',
     width: 50,
     height: 32,
     borderRadius: 16,

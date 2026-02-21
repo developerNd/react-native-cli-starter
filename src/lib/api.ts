@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios, { AxiosError } from 'axios';
 
 // For physical devices, use your machine's IP address instead of localhost
-const API_BASE_URL = 'http://192.168.150.102:8000/api';
+const API_BASE_URL = 'http://192.168.150.101:8000/api';
 
 export const api = axios.create({
     baseURL: API_BASE_URL,
@@ -49,8 +49,9 @@ export interface Lead {
     company?: string;
     title?: string;
     stage: string;
-    status: 'Hot' | 'Warm' | 'Cold' | 'New' | 'Qualified' | 'Contacted' | 'Nurturing';
+    status: 'Hot' | 'Warm' | 'Cold';
     source: string;
+    notes?: string;
     assigned_to?: string;
     last_contact?: string;
     created_at: string;

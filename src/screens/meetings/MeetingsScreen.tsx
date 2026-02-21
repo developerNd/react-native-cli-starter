@@ -14,8 +14,8 @@ import {
     RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS } from '../constants/theme';
-import { getMeetings, Meeting } from '../lib/api';
+import { COLORS } from '../../constants/theme';
+import { getMeetings, Meeting } from '../../lib/api';
 
 export default function MeetingsScreen() {
     const navigation = useNavigation<any>();

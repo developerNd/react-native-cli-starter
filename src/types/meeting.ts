@@ -14,6 +14,10 @@ export interface Meeting {
         id: number;
         name: string;
         phone: string;
+        email?: string;
+        stage?: string;
+        status?: string;
+        notes?: string;
     };
     questionnaire?: Array<{
         question: string;

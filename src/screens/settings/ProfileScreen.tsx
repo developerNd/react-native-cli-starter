@@ -14,8 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { COLORS } from '../constants/theme';
-import { useAuth } from '../contexts/AuthContext';
+import { COLORS } from '../../constants/theme';
+import { useAuth } from '../../contexts/AuthContext';
 import { useNavigation } from '@react-navigation/native';
 
 export default function ProfileScreen() {

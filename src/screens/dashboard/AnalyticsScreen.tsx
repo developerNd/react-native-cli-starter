@@ -1,9 +1,10 @@
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { DimensionValue, Dimensions, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScreenHeader } from '../components/ScreenHeader';
-import { COLORS } from '../constants/theme';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { COLORS } from '../../constants/theme';
+import { Skeleton } from '../../components/common/Skeleton';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -11,6 +12,16 @@ type TimePeriod = 'Day' | 'Week' | 'Month' | 'Year';
 
 export default function AnalyticsScreen() {
     const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>('Month');
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        // Simulate loading data
+        setLoading(true);
+        const timer = setTimeout(() => {
+            setLoading(false);
+        }, 1500);
+        return () => clearTimeout(timer);
+    }, [selectedPeriod]);
 
     return (
         <SafeAreaView style={styles.container}>
@@ -41,23 +52,41 @@ export default function AnalyticsScreen() {
                 <View style={styles.statsRow}>
                     <View style={styles.miniCard}>
                         <Text style={styles.miniLabel}>REVENUE</Text>
-                        <View style={styles.valueRow}>
-                            <Text style={styles.miniValue}>$42.5k</Text>
-                            <Text style={styles.trendUp}>↑ 14%</Text>
-                        </View>
-                        <View style={styles.progressBar}>
-                            <View style={[styles.progressFill, { width: '70%', backgroundColor: COLORS.primary }]} />
-                        </View>
+                        {loading ? (
+                            <View style={{ gap: 8 }}>
+                                <Skeleton width={100} height={28} />
+                                <Skeleton width={60} height={6} />
+                            </View>
+                        ) : (
+                            <>
+                                <View style={styles.valueRow}>
+                                    <Text style={styles.miniValue}>$42.5k</Text>
+                                    <Text style={styles.trendUp}>↑ 14%</Text>
+                                </View>
+                                <View style={styles.progressBar}>
+                                    <View style={[styles.progressFill, { width: '70%', backgroundColor: COLORS.primary }]} />
+                                </View>
+                            </>
+                        )}
                     </View>
                     <View style={styles.miniCard}>
                         <Text style={styles.miniLabel}>ACTIVE LEADS</Text>
-                        <View style={styles.valueRow}>
-                            <Text style={styles.miniValue}>1,284</Text>
-                            <Text style={styles.trendUpPink}>↑ 5.2%</Text>
-                        </View>
-                        <View style={styles.progressBar}>
-                            <View style={[styles.progressFill, { width: '45%', backgroundColor: '#EC4899' }]} />
-                        </View>
+                        {loading ? (
+                            <View style={{ gap: 8 }}>
+                                <Skeleton width={100} height={28} />
+                                <Skeleton width={60} height={6} />
+                            </View>
+                        ) : (
+                            <>
+                                <View style={styles.valueRow}>
+                                    <Text style={styles.miniValue}>1,284</Text>
+                                    <Text style={styles.trendUpPink}>↑ 5.2%</Text>
+                                </View>
+                                <View style={styles.progressBar}>
+                                    <View style={[styles.progressFill, { width: '45%', backgroundColor: '#EC4899' }]} />
+                                </View>
+                            </>
+                        )}
                     </View>
                 </View>
 
@@ -66,7 +95,11 @@ export default function AnalyticsScreen() {
                     <View style={styles.chartHeader}>
                         <View>
                             <Text style={styles.cardLabel}>SALES PERFORMANCE</Text>
-                            <Text style={styles.mainValue}>$42,500.00</Text>
+                            {loading ? (
+                                <Skeleton width={150} height={34} style={{ marginTop: 4 }} />
+                            ) : (
+                                <Text style={styles.mainValue}>$42,500.00</Text>
+                            )}
                         </View>
                         <View style={styles.liveBadge}>
                             <View style={styles.liveDot} />
@@ -77,13 +110,21 @@ export default function AnalyticsScreen() {
                     {/* Custom Line Chart */}
                     <View style={styles.chartContainer}>
                         <View style={styles.chartArea}>
-                            <View style={styles.chartBarsContainer}>
-                                <View style={[styles.chartBar, { height: '60%' }]} />
-                                <View style={[styles.chartBar, { height: '75%' }]} />
-                                <View style={[styles.chartBar, { height: '90%' }]} />
-                                <View style={[styles.chartBar, { height: '80%' }]} />
-                                <View style={[styles.chartBar, { height: '90%' }]} />
-                            </View>
+                            {loading ? (
+                                <View style={styles.chartBarsContainer}>
+                                    {[1, 2, 3, 4, 5].map((i) => (
+                                        <Skeleton key={i} width={`${15}%`} height={`${20 + Math.random() * 60}%`} borderRadius={8} />
+                                    ))}
+                                </View>
+                            ) : (
+                                <View style={styles.chartBarsContainer}>
+                                    <View style={[styles.chartBar, { height: '60%' }]} />
+                                    <View style={[styles.chartBar, { height: '75%' }]} />
+                                    <View style={[styles.chartBar, { height: '90%' }]} />
+                                    <View style={[styles.chartBar, { height: '80%' }]} />
+                                    <View style={[styles.chartBar, { height: '90%' }]} />
+                                </View>
+                            )}
                         </View>
                         <View style={styles.chartLabels}>
                             <Text style={styles.chartLabel}>JUL 01</Text>
