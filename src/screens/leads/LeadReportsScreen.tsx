@@ -1,22 +1,25 @@
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useNavigation } from '@react-navigation/native';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
+    ActivityIndicator,
+    RefreshControl
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { BORDER_RADIUS, COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../../constants/theme';
+import { getLeadStats, LeadAnalytics } from '../../lib/api';
 
 interface ReportCard {
     id: string;
     title: string;
     value: string;
-    change: string;
+    change: string | number;
     isPositive: boolean;
     icon: string;
     color: string;
@@ -29,24 +32,78 @@ interface LeadSourceData {
     color: string;
 }
 
-const REPORT_CARDS: ReportCard[] = [
-    { id: '1', title: 'Total Leads', value: '1,247', change: '+12%', isPositive: true, icon: 'people', color: COLORS.primary },
-    { id: '2', title: 'Qualified Leads', value: '342', change: '+8%', isPositive: true, icon: 'verified', color: COLORS.success },
-    { id: '3', title: 'Conversion Rate', value: '27.4%', change: '-2%', isPositive: false, icon: 'trending-up', color: COLORS.coral },
-    { id: '4', title: 'Avg Response Time', value: '2.3h', change: '+15%', isPositive: false, icon: 'schedule', color: '#F59E0B' },
-];
-
-const LEAD_SOURCES: LeadSourceData[] = [
-    { source: 'Website', count: 487, percentage: 39, color: COLORS.primary },
-    { source: 'Facebook Ads', count: 312, percentage: 25, color: '#3B5998' },
-    { source: 'Google Search', count: 249, percentage: 20, color: '#EA4335' },
-    { source: 'Referrals', count: 124, percentage: 10, color: COLORS.success },
-    { source: 'Others', count: 75, percentage: 6, color: '#94A3B8' },
-];
+const SOURCE_COLORS = [COLORS.primary, '#3B5998', '#EA4335', COLORS.success, '#F59E0B', '#8B5CF6', '#94A3B8'];
 
 export default function LeadReportsScreen() {
     const navigation = useNavigation();
     const [selectedPeriod, setSelectedPeriod] = useState<'week' | 'month' | 'year'>('month');
+    const [stats, setStats] = useState<LeadAnalytics | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    const fetchStats = async () => {
+        try {
+            setLoading(true);
+            const data = await getLeadStats(selectedPeriod);
+            if (data) setStats(data);
+        } catch (error) {
+            console.error('Failed to fetch stats:', error);
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchStats();
+    }, [selectedPeriod]);
+
+    const handleRefresh = () => {
+        setRefreshing(true);
+        fetchStats();
+    };
+
+    const getReportCards = (data: LeadAnalytics | null): ReportCard[] => {
+        if (!data) return [];
+        return [
+            {
+                id: '1',
+                title: 'Total Leads',
+                value: data.total_leads.value.toLocaleString(),
+                change: data.total_leads.change >= 0 ? `+${data.total_leads.change}%` : `${data.total_leads.change}%`,
+                isPositive: data.total_leads.change >= 0,
+                icon: 'people',
+                color: COLORS.primary
+            },
+            {
+                id: '2',
+                title: 'Qualified Leads',
+                value: data.qualified_leads.value.toLocaleString(),
+                change: data.qualified_leads.change !== null ? (data.qualified_leads.change >= 0 ? `+${data.qualified_leads.change}%` : `${data.qualified_leads.change}%`) : '0%',
+                isPositive: (data.qualified_leads.change || 0) >= 0,
+                icon: 'verified',
+                color: COLORS.success
+            },
+            {
+                id: '3',
+                title: 'Conversion Rate',
+                value: `${data.conversion_rate.value}%`,
+                change: data.conversion_rate.change !== null ? (data.conversion_rate.change >= 0 ? `+${data.conversion_rate.change}%` : `${data.conversion_rate.change}%`) : '0%',
+                isPositive: (data.conversion_rate.change || 0) >= 0,
+                icon: 'trending-up',
+                color: COLORS.coral
+            },
+            {
+                id: '4',
+                title: 'Lead Sources',
+                value: data.source_breakdown.length.toString(),
+                change: 'Active',
+                isPositive: true,
+                icon: 'source',
+                color: '#F59E0B'
+            },
+        ];
+    };
 
     const renderReportCard = (card: ReportCard) => (
         <View key={card.id} style={styles.reportCard}>
@@ -72,10 +129,10 @@ export default function LeadReportsScreen() {
         </View>
     );
 
-    const renderLeadSource = (source: LeadSourceData) => (
+    const renderLeadSource = (source: any, index: number) => (
         <View key={source.source} style={styles.sourceRow}>
             <View style={styles.sourceLeft}>
-                <View style={[styles.sourceIndicator, { backgroundColor: source.color }]} />
+                <View style={[styles.sourceIndicator, { backgroundColor: SOURCE_COLORS[index % SOURCE_COLORS.length] }]} />
                 <Text style={styles.sourceName}>{source.source}</Text>
             </View>
             <View style={styles.sourceRight}>
@@ -91,7 +148,13 @@ export default function LeadReportsScreen() {
         <SafeAreaView style={styles.container}>
             <ScreenHeader title="Lead Reports" showBack />
 
-            <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+            <ScrollView
+                style={styles.scrollView}
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                    <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[COLORS.primary]} />
+                }
+            >
                 {/* Period Selector */}
                 <View style={styles.periodSelector}>
                     {(['week', 'month', 'year'] as const).map((period) => (
@@ -113,65 +176,47 @@ export default function LeadReportsScreen() {
                     ))}
                 </View>
 
-                {/* Report Cards */}
-                <View style={styles.reportCardsGrid}>
-                    {REPORT_CARDS.map(renderReportCard)}
-                </View>
+                {loading && !refreshing ? (
+                    <View style={styles.loaderContainer}>
+                        <ActivityIndicator size="large" color={COLORS.primary} />
+                    </View>
+                ) : (
+                    <>
+                        {/* Report Cards */}
+                        <View style={styles.reportCardsGrid}>
+                            {getReportCards(stats).map(renderReportCard)}
+                        </View>
 
-                {/* Lead Sources Section */}
-                <View style={styles.section}>
-                    <View style={styles.sectionHeader}>
-                        <Text style={styles.sectionTitle}>Lead Sources</Text>
-                        <TouchableOpacity>
-                            <Text style={styles.sectionLink}>View All</Text>
-                        </TouchableOpacity>
-                    </View>
-                    <View style={styles.sourcesList}>
-                        {LEAD_SOURCES.map(renderLeadSource)}
-                    </View>
-                </View>
-
-                {/* Team Performance Section */}
-                <View style={styles.section}>
-                    <View style={styles.sectionHeader}>
-                        <Text style={styles.sectionTitle}>Team Performance</Text>
-                        <TouchableOpacity>
-                            <Text style={styles.sectionLink}>View All</Text>
-                        </TouchableOpacity>
-                    </View>
-                    <View style={styles.performanceCard}>
-                        <View style={styles.performanceRow}>
-                            <View style={styles.performanceMember}>
-                                <View style={[styles.performanceAvatar, { backgroundColor: COLORS.primary }]}>
-                                    <Text style={styles.performanceAvatarText}>AR</Text>
-                                </View>
-                                <View>
-                                    <Text style={styles.performanceName}>Alex Rodriguez</Text>
-                                    <Text style={styles.performanceRole}>Senior Sales Rep</Text>
-                                </View>
+                        {/* Lead Sources Section */}
+                        <View style={styles.section}>
+                            <View style={styles.sectionHeader}>
+                                <Text style={styles.sectionTitle}>Lead Sources</Text>
                             </View>
-                            <View style={styles.performanceStats}>
-                                <Text style={styles.performanceValue}>24</Text>
-                                <Text style={styles.performanceLabel}>Leads</Text>
+                            <View style={styles.sourcesList}>
+                                {stats?.source_breakdown.length ? stats.source_breakdown.map((s, i) => renderLeadSource(s, i)) : (
+                                    <Text style={styles.emptyText}>No source data available</Text>
+                                )}
                             </View>
                         </View>
-                        <View style={styles.performanceRow}>
-                            <View style={styles.performanceMember}>
-                                <View style={[styles.performanceAvatar, { backgroundColor: COLORS.coral }]}>
-                                    <Text style={styles.performanceAvatarText}>ST</Text>
-                                </View>
-                                <View>
-                                    <Text style={styles.performanceName}>Sarah Thompson</Text>
-                                    <Text style={styles.performanceRole}>Sales Manager</Text>
-                                </View>
+
+                        {/* Growth Section */}
+                        <View style={styles.section}>
+                            <View style={styles.sectionHeader}>
+                                <Text style={styles.sectionTitle}>Lead Growth</Text>
                             </View>
-                            <View style={styles.performanceStats}>
-                                <Text style={styles.performanceValue}>18</Text>
-                                <Text style={styles.performanceLabel}>Leads</Text>
+                            <View style={styles.sourcesList}>
+                                {stats?.recent_growth.length ? stats.recent_growth.map((g, i) => (
+                                    <View key={i} style={styles.sourceRow}>
+                                        <Text style={styles.sourceName}>{g.label}</Text>
+                                        <Text style={styles.sourceCount}>{g.count} Leads</Text>
+                                    </View>
+                                )) : (
+                                    <Text style={styles.emptyText}>No growth data available</Text>
+                                )}
                             </View>
                         </View>
-                    </View>
-                </View>
+                    </>
+                )}
 
                 <View style={{ height: 40 }} />
             </ScrollView>
@@ -384,5 +429,16 @@ const styles = StyleSheet.create({
     performanceLabel: {
         fontSize: FONT_SIZES.xs,
         color: COLORS.textSecondary,
+    },
+    loaderContainer: {
+        height: 300,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    emptyText: {
+        fontSize: FONT_SIZES.sm,
+        color: COLORS.textSecondary,
+        textAlign: 'center',
+        paddingVertical: SPACING.xl,
     },
 });

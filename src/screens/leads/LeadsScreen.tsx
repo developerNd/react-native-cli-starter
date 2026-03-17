@@ -21,11 +21,12 @@ import { FilterModal } from '../../components/FilterModal';
 import { ImportExportModal } from '../../components/ImportExportModal';
 import { LeadsDrawer } from '../../components/LeadsDrawer';
 import { QuickActionModal } from '../../components/QuickActionModal';
+import { DealValueModal } from '../../components/DealValueModal';
 import { CustomAlert, AlertType } from '../../components/CustomAlert';
 import { Skeleton } from '../../components/common/Skeleton';
 import { BORDER_RADIUS, COLORS, SPACING } from '../../constants/theme';
 
-import { getLeads, createLead, updateLead, Lead } from '../../lib/api';
+import { getLeads, createLead, updateLead, createPayment, Lead } from '../../lib/api';
 
 export default function LeadsScreen() {
     const [search, setSearch] = useState('');
@@ -48,6 +49,7 @@ export default function LeadsScreen() {
 
     // Quick Action State
     const [quickActionVisible, setQuickActionVisible] = useState(false);
+    const [dealValueVisible, setDealValueVisible] = useState(false);
     const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
 
     // Custom Alert State
@@ -328,12 +330,43 @@ export default function LeadsScreen() {
         try {
             await updateLead(selectedLead.id, updates);
 
-            // Show success message
-            showAlert('success', 'Success', 'Lead updated successfully');
+            // If stage changed to Deal Closed, show the deal value modal
+            if ((updates.stage === 'Deal Closed' || updates.stage === 'Closed Won') &&
+                selectedLead.stage !== 'Deal Closed' && selectedLead.stage !== 'Closed Won') {
+                setDealValueVisible(true);
+            } else {
+                showAlert('success', 'Success', 'Lead updated successfully');
+            }
         } catch (error) {
             showAlert('error', 'Error', 'Failed to update lead');
-            // Revert if needed (fetchLeads)
-            fetchLeads(page, false);
+        }
+    };
+
+    const handleSaveDealValue = async (amount: number, initialPayment?: number, method?: string) => {
+        if (!selectedLead) return;
+        try {
+            // 1. Update Lead with total contract value
+            await updateLead(selectedLead.id, { deal_value: amount });
+
+            // 2. If an initial payment was recorded, create it
+            if (initialPayment && initialPayment > 0) {
+                await createPayment({
+                    lead_id: selectedLead.id,
+                    amount: initialPayment,
+                    payment_method: method || 'UPI',
+                    status: 'Completed',
+                    payment_date: new Date().toISOString().split('T')[0]
+                });
+            }
+
+            // Update local state to show new value
+            setLeads(prev => prev.map(l =>
+                l.id === selectedLead.id ? { ...l, deal_value: amount } : l
+            ));
+
+            showAlert('success', 'Success', initialPayment ? 'Contract and payment saved!' : 'Deal value updated successfully');
+        } catch (error) {
+            showAlert('error', 'Error', 'Failed to save deal details');
         }
     };
 
@@ -599,6 +632,13 @@ export default function LeadsScreen() {
                 onClose={() => setQuickActionVisible(false)}
                 lead={selectedLead}
                 onUpdate={handleUpdateLead}
+            />
+
+            <DealValueModal
+                visible={dealValueVisible}
+                onClose={() => setDealValueVisible(false)}
+                lead={selectedLead}
+                onSave={handleSaveDealValue}
             />
 
             {/* Custom Alert Modal */}

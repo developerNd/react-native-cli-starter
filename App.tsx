@@ -9,6 +9,24 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
  * Migrated from Expo to React Native CLI
  */
 const App = () => {
+  React.useEffect(() => {
+    const setupNotifications = async () => {
+      const { NotificationService } = require('./src/lib/notifications');
+      await NotificationService.requestUserPermission();
+      const unsubscribe = await NotificationService.setupNotificationListeners();
+      return unsubscribe;
+    };
+
+    let unsubscribe: any;
+    setupNotifications().then(unsub => {
+      unsubscribe = unsub;
+    });
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AuthProvider>

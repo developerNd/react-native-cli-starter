@@ -14,9 +14,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { PaymentsModal } from '../../components/PaymentsModal';
 import { COLORS } from '../../constants/theme';
 
-import { getLead, Lead } from '../../lib/api';
+import { getLead, updateLead, createPayment, Lead } from '../../lib/api';
+import { DealValueModal } from '../../components/DealValueModal';
 
 export default function LeadProfileScreen() {
     const navigation = useNavigation<any>();
@@ -26,20 +28,45 @@ export default function LeadProfileScreen() {
     const [lead, setLead] = React.useState<Lead | null>(null);
     const [loading, setLoading] = React.useState(true);
     const [activeTab, setActiveTab] = React.useState<'Details' | 'Activity' | 'Notes'>('Details');
+    const [paymentsVisible, setPaymentsVisible] = React.useState(false);
+    const [dealValueVisible, setDealValueVisible] = React.useState(false);
     const [menuVisible, setMenuVisible] = React.useState(false);
 
-    React.useEffect(() => {
-        const fetchLead = async () => {
-            if (!id) return;
-            try {
-                const data = await getLead(id);
-                setLead(data);
-            } catch (error) {
-                console.error('Failed to fetch lead:', error);
-            } finally {
-                setLoading(false);
+    const fetchLead = async () => {
+        if (!id) return;
+        try {
+            const data = await getLead(id);
+            setLead(data);
+        } catch (error) {
+            console.error('Failed to fetch lead:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleSaveDealValue = async (amount: number, initialPayment?: number, method?: string) => {
+        if (!lead) return;
+        try {
+            await updateLead(lead.id, { deal_value: amount });
+
+            if (initialPayment && initialPayment > 0) {
+                await createPayment({
+                    lead_id: lead.id,
+                    amount: initialPayment,
+                    payment_method: method || 'UPI',
+                    status: 'Completed',
+                    payment_date: new Date().toISOString().split('T')[0]
+                });
             }
-        };
+
+            fetchLead();
+            Alert.alert('Success', initialPayment ? 'Contract and payment saved!' : 'Deal value updated');
+        } catch (error) {
+            Alert.alert('Error', 'Failed to update deal value');
+        }
+    };
+
+    React.useEffect(() => {
         fetchLead();
     }, [id]);
 
@@ -182,6 +209,77 @@ export default function LeadProfileScreen() {
                         </View>
                     </View>
                 </View>
+
+                {(lead.deal_value || lead.paid_amount) ? (
+                    <View style={styles.section}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <Text style={styles.sectionLabel}>DEAL INFORMATION</Text>
+                            <TouchableOpacity onPress={() => setPaymentsVisible(true)}>
+                                <Text style={{ fontSize: 12, color: COLORS.primary, fontWeight: '700' }}>Manage Payments</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={[styles.infoCard, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', padding: 16 }]}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+                                <View>
+                                    <Text style={{ fontSize: 11, color: '#166534', fontWeight: 'bold', marginBottom: 2 }}>DEAL VALUE</Text>
+                                    <TouchableOpacity
+                                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                                        onPress={() => setDealValueVisible(true)}
+                                    >
+                                        <Text style={{ fontSize: 20, fontWeight: '900', color: '#065F46' }}>
+                                            ₹{(lead.deal_value || 0).toLocaleString()}
+                                        </Text>
+                                        <MaterialIcons name="edit" size={14} color="#065F46" />
+                                    </TouchableOpacity>
+                                </View>
+                                <View style={{ alignItems: 'flex-end' }}>
+                                    <Text style={{ fontSize: 11, color: '#166534', fontWeight: 'bold', marginBottom: 2 }}>PAID AMOUNT</Text>
+                                    <Text style={{ fontSize: 20, fontWeight: '900', color: COLORS.primary }}>
+                                        ₹{(lead.paid_amount || 0).toLocaleString()}
+                                    </Text>
+                                </View>
+                            </View>
+
+                            <View style={{ height: 10, backgroundColor: '#DCFCE7', borderRadius: 5, overflow: 'hidden', marginBottom: 6 }}>
+                                <View style={{
+                                    height: '100%',
+                                    width: `${Math.min(((lead.paid_amount || 0) / (lead.deal_value || 1)) * 100, 100)}%`,
+                                    backgroundColor: (lead.paid_amount || 0) >= (lead.deal_value || 0) && (lead.deal_value ?? 0) > 0 ? '#10B981' : COLORS.primary,
+                                    borderRadius: 5
+                                }} />
+                            </View>
+
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                                <Text style={{ fontSize: 11, color: '#166534', fontWeight: '700' }}>
+                                    {Math.round(((lead.paid_amount || 0) / (lead.deal_value || 1)) * 100)}% Collected
+                                </Text>
+                                {(lead.paid_amount || 0) >= (lead.deal_value || 0) && (lead.deal_value ?? 0) > 0 ? (
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                                        <MaterialIcons name="check-circle" size={14} color="#10B981" />
+                                        <Text style={{ fontSize: 11, color: '#10B981', fontWeight: '900' }}>PAYMENT COMPLETE</Text>
+                                    </View>
+                                ) : (
+                                    <Text style={{ fontSize: 11, color: '#166534', fontWeight: '700' }}>
+                                        Remaining: ₹{Math.max((lead.deal_value || 0) - (lead.paid_amount || 0), 0).toLocaleString()}
+                                    </Text>
+                                )}
+                            </View>
+                        </View>
+                    </View>
+                ) : (
+                    <View style={styles.section}>
+                        <TouchableOpacity
+                            style={[styles.infoCard, { borderStyle: 'dashed', backgroundColor: 'transparent', padding: 20 }]}
+                            onPress={() => setDealValueVisible(true)}
+                        >
+                            <View style={[styles.infoItem, { justifyContent: 'center' }]}>
+                                <MaterialIcons name="add-chart" size={24} color={COLORS.primary} style={{ marginRight: 8 }} />
+                                <Text style={{ color: COLORS.primary, fontWeight: '800', fontSize: 16 }}>Set Deal Value</Text>
+                            </View>
+                        </TouchableOpacity>
+                    </View>
+                )}
             </View>
         );
     };
@@ -360,6 +458,22 @@ export default function LeadProfileScreen() {
                 {activeTab === 'Activity' && renderActivity()}
                 {activeTab === 'Notes' && renderNotes()}
             </ScrollView>
+
+            <PaymentsModal
+                visible={paymentsVisible}
+                onClose={() => setPaymentsVisible(false)}
+                lead={lead}
+                onPaymentAdded={() => {
+                    fetchLead(); // Refresh lead data
+                }}
+            />
+
+            <DealValueModal
+                visible={dealValueVisible}
+                onClose={() => setDealValueVisible(false)}
+                lead={lead}
+                onSave={handleSaveDealValue}
+            />
         </SafeAreaView>
     );
 }

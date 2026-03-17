@@ -1,26 +1,36 @@
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import React, { useState, useEffect } from 'react';
-import { DimensionValue, Dimensions, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { DimensionValue, Dimensions, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { COLORS } from '../../constants/theme';
 import { Skeleton } from '../../components/common/Skeleton';
+import { getRevenueAnalytics, RevenueAnalytics } from '../../lib/api';
+import { BarChart, PieChart } from 'react-native-gifted-charts';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const MONTHLY_TARGET = 100000;
 
 type TimePeriod = 'Day' | 'Week' | 'Month' | 'Year';
 
 export default function AnalyticsScreen() {
     const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>('Month');
     const [loading, setLoading] = useState(true);
+    const [analytics, setAnalytics] = useState<RevenueAnalytics | null>(null);
 
     useEffect(() => {
-        // Simulate loading data
-        setLoading(true);
-        const timer = setTimeout(() => {
-            setLoading(false);
-        }, 1500);
-        return () => clearTimeout(timer);
+        const fetchAnalytics = async () => {
+            setLoading(true);
+            try {
+                const data = await getRevenueAnalytics();
+                if (data) setAnalytics(data);
+            } catch (error) {
+                console.error('Failed to fetch analytics:', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchAnalytics();
     }, [selectedPeriod]);
 
     return (
@@ -48,29 +58,33 @@ export default function AnalyticsScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {/* Mini Stat Cards */}
                 <View style={styles.statsRow}>
                     <View style={styles.miniCard}>
-                        <Text style={styles.miniLabel}>REVENUE</Text>
+                        <Text style={styles.miniLabel}>REVENUE (MONTHLY)</Text>
                         {loading ? (
                             <View style={{ gap: 8 }}>
                                 <Skeleton width={100} height={28} />
                                 <Skeleton width={60} height={6} />
                             </View>
-                        ) : (
-                            <>
-                                <View style={styles.valueRow}>
-                                    <Text style={styles.miniValue}>$42.5k</Text>
-                                    <Text style={styles.trendUp}>↑ 14%</Text>
-                                </View>
-                                <View style={styles.progressBar}>
-                                    <View style={[styles.progressFill, { width: '70%', backgroundColor: COLORS.primary }]} />
-                                </View>
-                            </>
-                        )}
+                        ) : (() => {
+                            const currentMonthRevenue = analytics?.monthly_revenue?.[0]?.total || 0;
+                            const percentage = Math.min(100, (currentMonthRevenue / MONTHLY_TARGET) * 100);
+                            return (
+                                <>
+                                    <View style={styles.valueRow}>
+                                        <Text style={styles.miniValue}>₹{((currentMonthRevenue) / 1000).toFixed(1)}k</Text>
+                                        <Text style={styles.trendUp}>Target: 100k</Text>
+                                    </View>
+                                    <View style={styles.progressBar}>
+                                        <View style={[styles.progressFill, { width: `${percentage}%`, backgroundColor: COLORS.primary }]} />
+                                    </View>
+                                    <Text style={styles.progressText}>{percentage.toFixed(0)}% of target</Text>
+                                </>
+                            );
+                        })()}
                     </View>
                     <View style={styles.miniCard}>
-                        <Text style={styles.miniLabel}>ACTIVE LEADS</Text>
+                        <Text style={styles.miniLabel}>DEAL PIPELINE</Text>
                         {loading ? (
                             <View style={{ gap: 8 }}>
                                 <Skeleton width={100} height={28} />
@@ -79,12 +93,13 @@ export default function AnalyticsScreen() {
                         ) : (
                             <>
                                 <View style={styles.valueRow}>
-                                    <Text style={styles.miniValue}>1,284</Text>
-                                    <Text style={styles.trendUpPink}>↑ 5.2%</Text>
+                                    <Text style={styles.miniValue}>₹{((analytics?.total_revenue || 0) / 100000).toFixed(1)}L</Text>
+                                    <Text style={styles.trendUpPink}>Total</Text>
                                 </View>
                                 <View style={styles.progressBar}>
-                                    <View style={[styles.progressFill, { width: '45%', backgroundColor: '#EC4899' }]} />
+                                    <View style={[styles.progressFill, { width: '65%', backgroundColor: '#EC4899' }]} />
                                 </View>
+                                <Text style={styles.progressText}>Active Deals: 24</Text>
                             </>
                         )}
                     </View>
@@ -98,7 +113,7 @@ export default function AnalyticsScreen() {
                             {loading ? (
                                 <Skeleton width={150} height={34} style={{ marginTop: 4 }} />
                             ) : (
-                                <Text style={styles.mainValue}>$42,500.00</Text>
+                                <Text style={styles.mainValue}>₹{(analytics?.total_revenue || 0).toLocaleString()}</Text>
                             )}
                         </View>
                         <View style={styles.liveBadge}>
@@ -107,69 +122,142 @@ export default function AnalyticsScreen() {
                         </View>
                     </View>
 
-                    {/* Custom Line Chart */}
-                    <View style={styles.chartContainer}>
-                        <View style={styles.chartArea}>
-                            {loading ? (
-                                <View style={styles.chartBarsContainer}>
-                                    {[1, 2, 3, 4, 5].map((i) => (
-                                        <Skeleton key={i} width={`${15}%`} height={`${20 + Math.random() * 60}%`} borderRadius={8} />
-                                    ))}
-                                </View>
-                            ) : (
-                                <View style={styles.chartBarsContainer}>
-                                    <View style={[styles.chartBar, { height: '60%' }]} />
-                                    <View style={[styles.chartBar, { height: '75%' }]} />
-                                    <View style={[styles.chartBar, { height: '90%' }]} />
-                                    <View style={[styles.chartBar, { height: '80%' }]} />
-                                    <View style={[styles.chartBar, { height: '90%' }]} />
-                                </View>
-                            )}
-                        </View>
-                        <View style={styles.chartLabels}>
-                            <Text style={styles.chartLabel}>JUL 01</Text>
-                            <Text style={styles.chartLabel}>JUL 08</Text>
-                            <Text style={styles.chartLabel}>JUL 15</Text>
-                            <Text style={styles.chartLabel}>JUL 22</Text>
-                            <Text style={styles.chartLabel}>JUL 30</Text>
-                        </View>
+                    {/* Proper Line Chart */}
+                    <View style={styles.chartWrapper}>
+                        {loading ? (
+                            <View style={styles.loadingChart}>
+                                <ActivityIndicator color={COLORS.primary} />
+                            </View>
+                        ) : (() => {
+                            let chartData: any[] = [];
+                            const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+                            if (selectedPeriod === 'Month') {
+                                chartData = analytics?.monthly_revenue?.length
+                                    ? [...analytics.monthly_revenue].reverse().map(m => ({
+                                        value: Number(m.total) || 0,
+                                        label: monthNames[Number(m.month) - 1] || '---',
+                                        dataPointText: Number(m.total) > 0 ? `${(Number(m.total) / 1000).toFixed(1)}k` : undefined,
+                                    }))
+                                    : [{ value: 0, label: 'No Data' }];
+                            } else if (selectedPeriod === 'Week') {
+                                // Simulate weekly data from monthly
+                                const currentTotal = Number(analytics?.monthly_revenue?.[0]?.total) || 0;
+                                chartData = [
+                                    { value: currentTotal * 0.2, label: 'W1' },
+                                    { value: currentTotal * 0.3, label: 'W2' },
+                                    { value: currentTotal * 0.25, label: 'W3' },
+                                    { value: currentTotal * 0.25, label: 'W4' }
+                                ];
+                            } else if (selectedPeriod === 'Day') {
+                                // Simulate daily data for last 7 days
+                                const avg = (Number(analytics?.monthly_revenue?.[0]?.total) || 0) / 30;
+                                const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                                chartData = days.map(d => ({ value: avg * (0.8 + Math.random() * 0.4), label: d }));
+                            } else {
+                                // Year
+                                chartData = [
+                                    { value: (Number(analytics?.total_revenue) || 0) * 0.8, label: '2023' },
+                                    { value: Number(analytics?.total_revenue) || 0, label: '2024' }
+                                ];
+                            }
+
+                            const maxVal = Math.max(...chartData.map(d => d.value), 1000);
+
+                            return (
+                                <BarChart
+                                    data={chartData}
+                                    barWidth={22}
+                                    noOfSections={4}
+                                    barBorderRadius={6}
+                                    frontColor={COLORS.primary}
+                                    isAnimated
+                                    animationDuration={1000}
+                                    height={180}
+                                    width={SCREEN_WIDTH - 80}
+                                    maxValue={Math.max(maxVal * 1.2, MONTHLY_TARGET * 1.2)}
+                                    spacing={selectedPeriod === 'Day' ? 20 : 35}
+                                    initialSpacing={10}
+                                    yAxisThickness={0}
+                                    xAxisThickness={1}
+                                    xAxisColor="#F1F5F9"
+                                    yAxisLabelPrefix="₹"
+                                    yAxisLabelWidth={40}
+                                    yAxisTextStyle={{ color: COLORS.muted, fontSize: 10 }}
+                                    xAxisLabelTextStyle={{ color: COLORS.muted, fontSize: 9, fontWeight: '700' }}
+
+                                    // Trend Line
+                                    showLine
+                                    lineConfig={{
+                                        color: '#F59E0B',
+                                        thickness: 3,
+                                        curved: true,
+                                        hideDataPoints: true,
+                                    }}
+
+                                    // Target Line
+                                    showReferenceLine1
+                                    referenceLine1Position={MONTHLY_TARGET}
+                                    referenceLine1Config={{
+                                        color: 'rgba(239, 68, 68, 0.4)',
+                                        dashWidth: 4,
+                                        dashGap: 2,
+                                        labelText: 'Target: 100k',
+                                        labelTextStyle: { color: COLORS.danger, fontSize: 8, fontWeight: '700' }
+                                    }}
+                                    renderTooltip={(item: any, index: number) => {
+                                        return (
+                                            <View style={styles.pointerLabel}>
+                                                <Text style={styles.pointerText}>₹{item.value.toLocaleString()}</Text>
+                                            </View>
+                                        );
+                                    }}
+                                    activeOpacity={0.8}
+                                />
+                            );
+                        })()}
                     </View>
                 </View>
 
                 {/* Lead Distribution Section */}
                 <View style={styles.distributionCard}>
-                    <Text style={styles.sectionTitle}>LEAD DISTRIBUTION</Text>
+                    <Text style={styles.sectionTitle}>LEAD DISTRIBUTION (BY SOURCE)</Text>
 
                     <View style={styles.distributionContent}>
-                        <View style={styles.pieChartContainer}>
-                            <View style={styles.donutChart}>
-                                <View style={[styles.donutSegment, { backgroundColor: '#3B82F6', width: '45%' }]} />
-                                <View style={[styles.donutSegment, { backgroundColor: '#10B981', width: '30%' }]} />
-                                <View style={[styles.donutSegment, { backgroundColor: '#EC4899', width: '15%' }]} />
-                                <View style={[styles.donutSegment, { backgroundColor: '#E5E7EB', width: '10%' }]} />
-                            </View>
-                            <View style={styles.donutCenter}>
-                                <Text style={styles.donutValue}>1.2k</Text>
-                                <Text style={styles.donutLabel}>GROWTH</Text>
-                            </View>
+                        <View style={styles.pieContainer}>
+                            {loading ? (
+                                <Skeleton width={120} height={120} borderRadius={60} />
+                            ) : (
+                                <PieChart
+                                    donut
+                                    radius={70}
+                                    innerRadius={50}
+                                    data={analytics?.revenue_by_source?.map((s, idx) => ({
+                                        value: Number(s.total) || 0,
+                                        color: ['#3B82F6', '#10B981', '#EC4899', '#8B5CF6', '#F59E0B'][idx % 5],
+                                        text: s.source
+                                    })) || [{ value: 1, color: '#F1F5F9' }]}
+                                    centerLabelComponent={() => (
+                                        <View style={{ alignItems: 'center' }}>
+                                            <Text style={styles.donutValue}>{analytics?.revenue_by_source?.length || 0}</Text>
+                                            <Text style={styles.donutLabel}>SOURCES</Text>
+                                        </View>
+                                    )}
+                                />
+                            )}
                         </View>
 
                         <View style={styles.legend}>
-                            <View style={styles.legendItem}>
-                                <View style={[styles.legendDot, { backgroundColor: '#3B82F6' }]} />
-                                <Text style={styles.legendText}>Direct Sales</Text>
-                                <Text style={styles.legendPercent}>45%</Text>
-                            </View>
-                            <View style={styles.legendItem}>
-                                <View style={[styles.legendDot, { backgroundColor: '#10B981' }]} />
-                                <Text style={styles.legendText}>Social Ads</Text>
-                                <Text style={styles.legendPercent}>30%</Text>
-                            </View>
-                            <View style={styles.legendItem}>
-                                <View style={[styles.legendDot, { backgroundColor: '#EC4899' }]} />
-                                <Text style={styles.legendText}>Referrals</Text>
-                                <Text style={styles.legendPercent}>15%</Text>
-                            </View>
+                            {analytics?.revenue_by_source?.map((s, idx) => (
+                                <View key={idx} style={styles.legendItem}>
+                                    <View style={[styles.legendDot, { backgroundColor: ['#3B82F6', '#10B981', '#EC4899', '#8B5CF6', '#F59E0B'][idx % 5] }]} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.legendText} numberOfLines={1}>{s.source || 'Unknown'}</Text>
+                                        <Text style={styles.legendSubtext}>₹{(Number(s.total) / 1000).toFixed(1)}k revenue</Text>
+                                    </View>
+                                    <Text style={styles.legendPercent}>{Math.round((Number(s.total) / (Number(analytics.total_revenue) || 1)) * 100)}%</Text>
+                                </View>
+                            ))}
                         </View>
                     </View>
                 </View>
@@ -295,8 +383,14 @@ const styles = StyleSheet.create({
     },
     miniValue: {
         fontSize: 20,
-        fontWeight: '800',
+        fontWeight: '900',
         color: COLORS.text,
+    },
+    progressText: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: COLORS.muted,
+        marginTop: 6,
     },
     trendUp: {
         fontSize: 10,
@@ -368,40 +462,38 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         color: COLORS.primary,
     },
-    chartContainer: {
-        height: 200,
+    chartWrapper: {
+        height: 220,
+        paddingTop: 10,
     },
-    chartLabels: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        paddingHorizontal: 10,
-        marginTop: 8,
+    loadingChart: {
+        height: 180,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
-    chartLabel: {
+    pointerLabel: {
+        backgroundColor: COLORS.text,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 8,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    pointerText: {
+        color: COLORS.white,
+        fontWeight: '800',
+        fontSize: 12,
+    },
+    pieContainer: {
+        width: 140,
+        height: 140,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    legendSubtext: {
         fontSize: 10,
-        fontWeight: '700',
         color: COLORS.muted,
-    },
-    chartArea: {
-        height: 150,
-        backgroundColor: 'rgba(59, 130, 246, 0.03)',
-        borderRadius: 16,
-        padding: 16,
-        marginBottom: 8,
-    },
-    chartBarsContainer: {
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        justifyContent: 'space-between',
-        height: '100%',
-        gap: 8,
-    },
-    chartBar: {
-        flex: 1,
-        backgroundColor: COLORS.primary,
-        borderTopLeftRadius: 8,
-        borderTopRightRadius: 8,
-        minHeight: 20,
+        marginTop: 2,
     },
     distributionCard: {
         backgroundColor: COLORS.white,

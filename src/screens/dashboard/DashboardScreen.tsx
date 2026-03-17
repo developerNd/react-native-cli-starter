@@ -9,6 +9,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuth } from '../../contexts/AuthContext';
 
 // Theme & Components
 import { EventCard } from '../../components/Dashboard/EventCard';
@@ -19,7 +20,7 @@ import { SectionHeader } from '../../components/Dashboard/SectionHeader';
 import { StatBox } from '../../components/Dashboard/StatBox';
 import { Skeleton } from '../../components/common/Skeleton';
 import { COLORS, SPACING } from '../../constants/theme';
-import { getLeads, getMeetings, Meeting } from '../../lib/api';
+import { getLeads, getMeetings, Meeting, getRevenueAnalytics, RevenueAnalytics } from '../../lib/api';
 
 export default function DashboardScreen() {
     const navigation = useNavigation<any>();
@@ -27,7 +28,9 @@ export default function DashboardScreen() {
     const [closedDealsCount, setClosedDealsCount] = useState<number>(0);
     const [upcomingEvents, setUpcomingEvents] = useState<Meeting[]>([]);
     const [loading, setLoading] = useState(true);
+    const [revenueData, setRevenueData] = useState<RevenueAnalytics | null>(null);
 
+    const { syncFcmToken } = useAuth();
     const quickActions = [
         { name: 'Add Lead', icon: 'person-add', path: 'Leads' },
         { name: 'Bot', icon: 'smart-toy', path: 'Bot' },
@@ -38,10 +41,11 @@ export default function DashboardScreen() {
     const fetchDashboardData = useCallback(async () => {
         try {
             setLoading(true);
-            const [leadsRes, dealsRes, meetingsRes] = await Promise.all([
+            const [leadsRes, dealsRes, meetingsRes, revenueRes] = await Promise.all([
                 getLeads({ per_page: 1 }),
                 getLeads({ stage: ['Deal Closed', 'Payment Received'], per_page: 1 }),
-                getMeetings({ per_page: 2 })
+                getMeetings({ per_page: 2 }),
+                getRevenueAnalytics()
             ]);
 
             if (leadsRes) {
@@ -53,6 +57,9 @@ export default function DashboardScreen() {
             if (meetingsRes) {
                 setUpcomingEvents(Array.isArray(meetingsRes) ? meetingsRes.slice(0, 2) : (meetingsRes.data?.slice(0, 2) || []));
             }
+            if (revenueRes) {
+                setRevenueData(revenueRes);
+            }
         } catch (error) {
             console.error('Failed to fetch dashboard data:', error);
         } finally {
@@ -63,7 +70,8 @@ export default function DashboardScreen() {
     useFocusEffect(
         useCallback(() => {
             fetchDashboardData();
-        }, [fetchDashboardData])
+            syncFcmToken();
+        }, [fetchDashboardData, syncFcmToken])
     );
 
     return (
@@ -83,10 +91,10 @@ export default function DashboardScreen() {
                 />
 
                 <RevenueCard
-                    amount="$42,500"
-                    target="$60,000"
-                    percentage={72}
-                    trend="12%"
+                    amount={loading ? "₹..." : `₹${(revenueData?.total_revenue || 0).toLocaleString()}`}
+                    target="₹1,00,000"
+                    percentage={Math.min(Math.round(((revenueData?.total_revenue || 0) / 100000) * 100), 100)}
+                    trend="+10%"
                 />
 
                 {/* Mini Stats Grid */}

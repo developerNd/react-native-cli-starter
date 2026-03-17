@@ -3,6 +3,7 @@ import React, { createContext, ReactNode, useContext, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect } from 'react';
 import { login as apiLogin, logout as apiLogout, signup as apiSignup, updateProfile as apiUpdateProfile, User } from '../lib/api';
+import { authEvents } from '../lib/authEvents';
 
 interface AuthContextType {
     user: User | null;
@@ -11,6 +12,7 @@ interface AuthContextType {
     signup: (name: string, email: string, password: string) => Promise<void>;
     logout: () => Promise<void>;
     updateProfile: (name: string, email: string) => Promise<void>;
+    syncFcmToken: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -27,6 +29,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 const userData = await AsyncStorage.getItem('user');
                 if (token && userData) {
                     setUser(JSON.parse(userData));
+                    // Sync FCM Token
+                    const { NotificationService } = require('../lib/notifications');
+                    NotificationService.getFcmToken();
                 }
             } catch (e) {
                 console.error('Failed to load auth state', e);
@@ -35,16 +40,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
         };
         loadUser();
+
+        // Listen for 401 Unauthorized events from the API layer
+        // (e.g., expired token) and clear the user state to redirect to Login
+        const unsubscribe = authEvents.onUnauthorized(() => {
+            setUser(null);
+            setIsLoading(false);
+        });
+
+        return () => unsubscribe();
     }, []);
 
     const login = async (email: string, password: string) => {
-        setIsLoading(true);
+        // NOTE: Do NOT set isLoading here — that controls the AppNavigator splash.
+        // The LoginScreen manages its own button spinner via local state.
         try {
+            console.log('[AuthContext] login() called for:', email);
             const data = await apiLogin(email, password);
+            console.log('[AuthContext] apiLogin success, data:', JSON.stringify(data));
             setUser(data.user);
             await AsyncStorage.setItem('user', JSON.stringify(data.user));
-        } finally {
-            setIsLoading(false);
+
+            // Sync FCM Token (fire-and-forget, don't block login)
+            try {
+                const { NotificationService } = require('../lib/notifications');
+                NotificationService.getFcmToken();
+            } catch (fcmErr) {
+                console.warn('[AuthContext] FCM sync failed (non-critical):', fcmErr);
+            }
+        } catch (error: any) {
+            // Log and RE-THROW so the LoginScreen catch block can display the error
+            console.error('[AuthContext] login() error:', error?.message, '| full error:', error);
+            throw error;
         }
     };
 
@@ -76,15 +103,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsLoading(true);
         try {
             await apiLogout();
+        } catch (error) {
+            // Ignore API errors — the token was already removed by apiLogout
+            // We still want to clear the user from state
+            console.warn('Logout API call failed (token may already be invalid):', error);
+        } finally {
+            // Always clear local state regardless of API result
             setUser(null);
             await AsyncStorage.removeItem('user');
-        } finally {
             setIsLoading(false);
         }
     };
 
+    const syncFcmToken = async () => {
+        try {
+            const { NotificationService } = require('../lib/notifications');
+            await NotificationService.getFcmToken();
+        } catch (e) {
+            console.error('Manual FCM sync failed', e);
+        }
+    };
+
     return (
-        <AuthContext.Provider value={{ user, isLoading, login, signup, logout, updateProfile }}>
+        <AuthContext.Provider value={{ user, isLoading, login, signup, logout, updateProfile, syncFcmToken }}>
             {children}
         </AuthContext.Provider>
     );

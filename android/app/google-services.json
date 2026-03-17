@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "755792427443",
+    "project_id": "leadbajaar",
+    "storage_bucket": "leadbajaar.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:755792427443:android:4fdaf01e49e97f721033c6",
+        "android_client_info": {
+          "package_name": "com.leadbajaar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPS6GdIdOL8YFx4tYFrUpXapau1E2CVZQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

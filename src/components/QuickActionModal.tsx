@@ -36,8 +36,7 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
             setAccordion(null);
             setStatus(lead.status || '');
             setStage(lead.stage || '');
-            setNotes(''); // Notes are usually appended, not edited from scratch unless we fetch existing notes. 
-            // Assuming 'Add Note' behavior here.
+            setNotes('');
         }
     }, [visible, lead]);
 
@@ -266,8 +265,8 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
                         </View>
                     </TouchableOpacity>
                 </KeyboardAvoidingView>
-            </TouchableOpacity>
-        </Modal>
+            </TouchableOpacity >
+        </Modal >
     );
 };
 
@@ -452,5 +451,35 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         color: COLORS.white,
         fontSize: 14,
+    },
+    dealValueSection: {
+        padding: SPACING.md,
+        paddingTop: 0,
+        backgroundColor: '#ECFDF5',
+        borderTopWidth: 1,
+        borderTopColor: '#DEF2E9',
+    },
+    dealValueLabel: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#065F46',
+        marginBottom: 8,
+    },
+    dealValueInputContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: COLORS.white,
+        borderWidth: 1,
+        borderColor: '#A7F3D0',
+        borderRadius: BORDER_RADIUS.md,
+        paddingHorizontal: SPACING.sm,
+        height: 48,
+    },
+    dealValueInput: {
+        flex: 1,
+        fontSize: 16,
+        fontWeight: '700',
+        color: COLORS.text,
+        marginLeft: 4,
     },
 });
