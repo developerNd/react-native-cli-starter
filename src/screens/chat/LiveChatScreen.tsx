@@ -17,7 +17,7 @@ export default function LiveChatScreen() {
             preview: 'Hi there! I had a few questions about the enterprise pricing...',
             unread: 2,
             online: true,
-            avatar: 'https://picsum.photos/seed/sarah/100/100',
+            avatar: 'https://ui-avatars.com/api/?name=Sarah+Jenkins&background=random&color=fff',
         },
         {
             id: '2',
@@ -27,7 +27,7 @@ export default function LiveChatScreen() {
             preview: 'Thanks for the demo! When can we schedule a follow-up?',
             unread: 0,
             online: true,
-            avatar: 'https://picsum.photos/seed/michael/100/100',
+            avatar: 'https://ui-avatars.com/api/?name=Michael+Chen&background=random&color=fff',
         },
         {
             id: '3',
@@ -37,7 +37,7 @@ export default function LiveChatScreen() {
             preview: 'Perfect! I\'ll discuss this with my team and get back to you.',
             unread: 0,
             online: false,
-            avatar: 'https://picsum.photos/seed/emma/100/100',
+            avatar: 'https://ui-avatars.com/api/?name=Emma+Rodriguez&background=random&color=fff',
         },
         {
             id: '4',
@@ -47,7 +47,7 @@ export default function LiveChatScreen() {
             preview: 'Is there a trial version available?',
             unread: 1,
             online: false,
-            avatar: 'https://picsum.photos/seed/david/100/100',
+            avatar: 'https://ui-avatars.com/api/?name=David+Park&background=random&color=fff',
         },
     ];
 

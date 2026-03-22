@@ -71,14 +71,14 @@ export default function SettingsScreen() {
                     <View style={styles.profileLeft}>
                         <View style={styles.avatarContainer}>
                             <Image
-                                source={{ uri: 'https://picsum.photos/seed/alex/100/100' }}
+                                source={{ uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'U')}&background=1A237E&color=fff` }}
                                 style={styles.avatar}
                             />
                             <View style={styles.onlineDot} />
                         </View>
                         <View>
-                            <Text style={styles.profileName}>{user?.name || 'Alex Rivers'}</Text>
-                            <Text style={styles.profileRole}>Senior Sales Manager</Text>
+                            <Text style={styles.profileName}>{user?.name || 'User'}</Text>
+                            <Text style={styles.profileRole}>{user?.role || 'Member'}</Text>
                         </View>
                     </View>
                     <TouchableOpacity style={styles.editButton} onPress={() => navigation.navigate('Profile')}>
@@ -122,6 +122,24 @@ export default function SettingsScreen() {
                         </View>
                         <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
                     </TouchableOpacity>
+
+                    <View style={styles.divider} />
+
+                    <TouchableOpacity
+                        style={styles.settingItem}
+                        onPress={() => navigation.navigate('NotificationSettings')}
+                    >
+                        <View style={styles.settingLeft}>
+                            <View style={[styles.iconBox, { backgroundColor: '#F43F5E' }]}>
+                                <MaterialIcons name="notifications-active" size={20} color="white" />
+                            </View>
+                            <View>
+                                <Text style={styles.settingTitle}>Notification Settings</Text>
+                                <Text style={styles.settingSubtitle}>Custom alerts & delivery preferences</Text>
+                            </View>
+                        </View>
+                        <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
+                    </TouchableOpacity>
                 </View>
 
                 {/* Account Security Section */}
@@ -134,7 +152,7 @@ export default function SettingsScreen() {
                             </View>
                             <View>
                                 <Text style={styles.settingTitle}>Change Password</Text>
-                                <Text style={styles.settingSubtitle}>Last changed 3 months ago</Text>
+                                <Text style={styles.settingSubtitle}>Update your security credentials</Text>
                             </View>
                         </View>
                         <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
@@ -149,7 +167,7 @@ export default function SettingsScreen() {
                             </View>
                             <View>
                                 <Text style={styles.settingTitle}>Account Tier</Text>
-                                <Text style={styles.settingSubtitle}>Premium Professional</Text>
+                                <Text style={styles.settingSubtitle}>Standard Access</Text>
                             </View>
                         </View>
                         <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />

@@ -3,6 +3,7 @@ import { StatusBar } from 'react-native';
 import { AuthProvider } from './src/contexts/AuthContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { InAppNotificationProvider } from './src/components/InAppNotification';
 
 /**
  * Main App Component
@@ -29,10 +30,12 @@ const App = () => {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <StatusBar barStyle="dark-content" backgroundColor="white" />
-        <AppNavigator />
-      </AuthProvider>
+      <InAppNotificationProvider>
+        <AuthProvider>
+          <StatusBar barStyle="light-content" backgroundColor="#1A237E" />
+          <AppNavigator />
+        </AuthProvider>
+      </InAppNotificationProvider>
     </SafeAreaProvider>
   );
 };

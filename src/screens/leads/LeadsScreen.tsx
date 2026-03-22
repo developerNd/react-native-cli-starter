@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuth } from '../../contexts/AuthContext';
 import { AddLeadModal } from '../../components/AddLeadModal';
 import { BulkAssignModal } from '../../components/BulkAssignModal';
 import { FilterModal } from '../../components/FilterModal';
@@ -29,6 +30,7 @@ import { BORDER_RADIUS, COLORS, SPACING } from '../../constants/theme';
 import { getLeads, createLead, updateLead, createPayment, Lead } from '../../lib/api';
 
 export default function LeadsScreen() {
+    const { user } = useAuth();
     const [search, setSearch] = useState('');
     const [searchFocused, setSearchFocused] = useState(false);
     const [filterModalVisible, setFilterModalVisible] = useState(false);
@@ -386,7 +388,7 @@ export default function LeadsScreen() {
                     </View>
                     <TouchableOpacity style={styles.profileBtn} onPress={handleProfilePress}>
                         <Image
-                            source={{ uri: 'https://picsum.photos/seed/alex/100/100' }}
+                            source={{ uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'U')}&background=1A237E&color=fff` }}
                             style={{ width: '100%', height: '100%' }}
                             resizeMode="cover"
                         />

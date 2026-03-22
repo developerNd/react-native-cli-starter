@@ -2,6 +2,7 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../contexts/AuthContext';
+import { navigationRef } from '../lib/navigationRef';
 import { ActivityIndicator, View } from 'react-native';
 import { COLORS } from '../constants/theme';
 
@@ -23,6 +24,7 @@ import SearchScreen from '../screens/dashboard/SearchScreen';
 import MeetingsSearchScreen from '../screens/meetings/MeetingsSearchScreen';
 import ProfileScreen from '../screens/settings/ProfileScreen';
 import ChatDetailsScreen from '../screens/chat/ChatDetailsScreen';
+import NotificationSettingsScreen from '../screens/settings/NotificationSettingsScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -38,7 +40,7 @@ export default function AppNavigator() {
     }
 
     return (
-        <NavigationContainer>
+        <NavigationContainer ref={navigationRef}>
             <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
                 {!user ? (
                     /* Auth Group */
@@ -74,6 +76,7 @@ export default function AppNavigator() {
                         <Stack.Group>
                             <Stack.Screen name="Profile" component={ProfileScreen} />
                             <Stack.Screen name="Integrations" component={IntegrationsScreen} />
+                            <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} />
                         </Stack.Group>
 
                         {/* Common Utilities Group */}

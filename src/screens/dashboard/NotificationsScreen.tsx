@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Alert, StyleSheet, View, ActivityIndicator } from 'react-native';
+import { Alert, StyleSheet, View, ActivityIndicator, TouchableOpacity } from 'react-native';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Notification, NotificationList } from '../../components/NotificationList';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { COLORS } from '../../constants/theme';
-import { getLeads, getMeetings, Lead, Meeting } from '../../lib/api';
+import { getNotifications, markNotificationsRead, markAllNotificationsRead, clearAllNotifications, BackendNotification } from '../../lib/api';
 
 export default function NotificationsScreen() {
     const navigation = useNavigation<any>();
@@ -19,106 +20,65 @@ export default function NotificationsScreen() {
     const loadNotifications = async () => {
         try {
             setLoading(true);
+            const response = await getNotifications();
+            
+            if (response && response.data) {
+                const mapped: Notification[] = response.data.map((n: BackendNotification) => {
+                    const createdDate = new Date(n.created_at);
+                    const now = new Date();
+                    const diffMs = now.getTime() - createdDate.getTime();
+                    const diffMins = Math.floor(diffMs / 60000);
+                    const diffHours = Math.floor(diffMs / 3600000);
+                    const diffDays = Math.floor(diffMs / 86400000);
 
-            // Fetch recent leads and meetings
-            const [leadsResponse, meetingsResponse]: any = await Promise.all([
-                getLeads({ per_page: 10 }),
-                getMeetings({ per_page: 10 })
-            ]);
+                    let timestamp = '';
+                    if (diffMins < 1) timestamp = 'Just now';
+                    else if (diffMins < 60) timestamp = `${diffMins}m ago`;
+                    else if (diffHours < 24) timestamp = `${diffHours}h ago`;
+                    else timestamp = `${diffDays}d ago`;
 
-            const generatedNotifications: Notification[] = [];
+                    // Advanced type and icon mapping
+                    let type: 'info' | 'success' | 'warning' | 'danger' = 'info';
+                    let icon = 'notifications';
 
-            // Process leads
-            const leads = leadsResponse?.data || (Array.isArray(leadsResponse) ? leadsResponse : []);
-            leads.slice(0, 5).forEach((lead: Lead, index: number) => {
-                const createdDate = new Date(lead.created_at);
-                const now = new Date();
-                const diffMs = now.getTime() - createdDate.getTime();
-                const diffMins = Math.floor(diffMs / 60000);
-                const diffHours = Math.floor(diffMs / 3600000);
-                const diffDays = Math.floor(diffMs / 86400000);
-
-                let timestamp = '';
-                if (diffMins < 60) {
-                    timestamp = `${diffMins} minute${diffMins !== 1 ? 's' : ''} ago`;
-                } else if (diffHours < 24) {
-                    timestamp = `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
-                } else {
-                    timestamp = `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
-                }
-
-                generatedNotifications.push({
-                    id: `lead-${lead.id}`,
-                    title: 'New Lead Assigned',
-                    message: `${lead.name} has been assigned to you. ${lead.phone ? `Contact: ${lead.phone}` : 'Follow up soon.'}`,
-                    timestamp,
-                    read: index > 1, // First 2 unread
-                    type: index === 0 ? 'info' : 'info',
-                    icon: 'person-add',
-                });
-            });
-
-            // Process meetings
-            const meetings = meetingsResponse?.data || (Array.isArray(meetingsResponse) ? meetingsResponse : []);
-            meetings.slice(0, 5).forEach((meeting: Meeting, index: number) => {
-                const meetingDate = new Date(meeting.start_time);
-                const now = new Date();
-                const diffMs = meetingDate.getTime() - now.getTime();
-                const diffMins = Math.floor(diffMs / 60000);
-                const diffHours = Math.floor(diffMs / 3600000);
-                const isPast = diffMs < 0;
-
-                let timestamp = '';
-                let message = '';
-                let type: 'info' | 'warning' | 'success' | 'danger' = 'info';
-
-                if (isPast) {
-                    const pastDiffMs = Math.abs(diffMs);
-                    const pastHours = Math.floor(pastDiffMs / 3600000);
-                    const pastDays = Math.floor(pastDiffMs / 86400000);
-
-                    if (pastHours < 24) {
-                        timestamp = `${pastHours} hour${pastHours !== 1 ? 's' : ''} ago`;
-                    } else {
-                        timestamp = `${pastDays} day${pastDays !== 1 ? 's' : ''} ago`;
-                    }
-                    message = `Meeting "${meeting.title}" was completed. ${meeting.location || ''}`;
-                    type = 'success';
-                } else {
-                    if (diffMins < 60) {
-                        timestamp = `in ${diffMins} minute${diffMins !== 1 ? 's' : ''}`;
-                        message = `Upcoming meeting "${meeting.title}" starts soon! ${meeting.location || ''}`;
-                        type = 'warning';
-                    } else if (diffHours < 24) {
-                        timestamp = `in ${diffHours} hour${diffHours !== 1 ? 's' : ''}`;
-                        message = `Meeting "${meeting.title}" scheduled. ${meeting.location || ''}`;
+                    const lowerType = (n.type || '').toLowerCase();
+                    
+                    if (lowerType.includes('meeting')) {
+                        type = 'warning'; // Amber
+                        icon = 'event-available';
+                    } else if (lowerType.includes('lead_created') || lowerType.includes('new_lead')) {
+                        type = 'info'; // Blue
+                        icon = 'person-add';
+                    } else if (lowerType.includes('update')) {
+                        type = 'success'; // Green
+                        icon = 'update';
+                    } else if (lowerType.includes('sync')) {
                         type = 'info';
-                    } else {
-                        const days = Math.floor(diffMs / 86400000);
-                        timestamp = `in ${days} day${days !== 1 ? 's' : ''}`;
-                        message = `Upcoming meeting "${meeting.title}". ${meeting.location || ''}`;
+                        icon = 'sync';
+                    } else if (lowerType.includes('facebook')) {
                         type = 'info';
+                        icon = 'facebook';
+                    } else if (lowerType.includes('test')) {
+                        type = 'danger'; // Using danger for high-vis purple/red
+                        icon = 'science';
+                    } else if (lowerType.includes('summary')) {
+                        type = 'success';
+                        icon = 'assessment';
                     }
-                }
 
-                generatedNotifications.push({
-                    id: `meeting-${meeting.id}`,
-                    title: isPast ? 'Meeting Completed' : 'Meeting Reminder',
-                    message,
-                    timestamp,
-                    read: isPast || index > 2, // Past meetings and older ones are read
-                    type,
-                    icon: 'event',
+                    return {
+                        id: n.id.toString(),
+                        title: n.title,
+                        message: n.message,
+                        timestamp,
+                        read: n.is_read,
+                        type,
+                        icon,
+                        data: n.data // Keep original data for navigation
+                    };
                 });
-            });
-
-            // Sort by unread first, then by timestamp
-            generatedNotifications.sort((a, b) => {
-                if (a.read === b.read) return 0;
-                return a.read ? 1 : -1;
-            });
-
-            setNotifications(generatedNotifications);
+                setNotifications(mapped);
+            }
         } catch (error) {
             console.error('Error loading notifications:', error);
             setNotifications([]);
@@ -142,19 +102,16 @@ export default function NotificationsScreen() {
         }
     };
 
-    const handleNotificationPress = (notification: Notification) => {
-        // Navigate to relevant screen based on notification type
-        if (notification.id.startsWith('lead-')) {
-            const leadId = notification.id.replace('lead-', '');
-            navigation.navigate('LeadProfile', { id: parseInt(leadId) });
-        } else if (notification.id.startsWith('meeting-')) {
-            // For meetings, we'd need to fetch the full meeting data
-            Alert.alert(
-                notification.title,
-                notification.message,
-                [{ text: 'OK' }]
-            );
+    const handleNotificationPress = (notification: any) => {
+        const data = notification.data || {};
+        
+        // Navigate based on data available
+        if (data.lead_id) {
+            navigation.navigate('LeadProfile', { id: parseInt(data.lead_id) });
+        } else if (LowerType(notification.type).includes('meeting')) {
+             navigation.navigate('Main', { screen: 'Meetings' });
         } else {
+            // Default behavior
             Alert.alert(
                 notification.title,
                 notification.message,
@@ -166,12 +123,19 @@ export default function NotificationsScreen() {
         handleMarkAsRead(notification.id);
     };
 
-    const handleMarkAsRead = (id: string) => {
-        setNotifications(prev =>
-            prev.map(notif =>
-                notif.id === id ? { ...notif, read: true } : notif
-            )
-        );
+    const LowerType = (type: any) => String(type || '').toLowerCase();
+
+    const handleMarkAsRead = async (id: string) => {
+        try {
+            await markNotificationsRead([parseInt(id)]);
+            setNotifications(prev =>
+                prev.map(notif =>
+                    notif.id === id ? { ...notif, read: true } : notif
+                )
+            );
+        } catch (error) {
+            console.error('Failed to mark notification as read:', error);
+        }
     };
 
     const handleClearAll = () => {
@@ -183,7 +147,14 @@ export default function NotificationsScreen() {
                 {
                     text: 'Clear All',
                     style: 'destructive',
-                    onPress: () => setNotifications([]),
+                    onPress: async () => {
+                        try {
+                            await clearAllNotifications();
+                            setNotifications([]);
+                        } catch (error) {
+                            console.error('Failed to clear notifications:', error);
+                        }
+                    },
                 },
             ]
         );
@@ -196,6 +167,11 @@ export default function NotificationsScreen() {
                     title="Notifications"
                     showBack
                     onBackPress={handleBackPress}
+                    rightElement={
+                        <TouchableOpacity onPress={() => navigation.navigate('NotificationSettings')}>
+                            <MaterialIcons name="settings" size={24} color={COLORS.primary} />
+                        </TouchableOpacity>
+                    }
                 />
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color={COLORS.primary} />
@@ -211,6 +187,11 @@ export default function NotificationsScreen() {
                     title="Notifications"
                     showBack
                     onBackPress={handleBackPress}
+                    rightElement={
+                        <TouchableOpacity onPress={() => navigation.navigate('NotificationSettings')}>
+                            <MaterialIcons name="settings" size={24} color={COLORS.primary} />
+                        </TouchableOpacity>
+                    }
                 />
                 <NotificationList
                     notifications={notifications}

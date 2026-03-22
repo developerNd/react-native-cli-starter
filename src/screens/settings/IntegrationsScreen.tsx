@@ -172,7 +172,7 @@ export default function IntegrationsScreen() {
                         </View>
                         <Text style={styles.apiLabel}>API ENDPOINT</Text>
                         <View style={styles.endpointContainer}>
-                            <Text style={styles.endpointText}>api.crm.io/hooks/v1/7821</Text>
+                            <Text style={styles.endpointText}>api.leadbajaar.com/hooks/v1/user</Text>
                             <TouchableOpacity>
                                 <MaterialIcons name="content-copy" size={18} color="#94A3B8" />
                             </TouchableOpacity>

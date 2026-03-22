@@ -70,6 +70,7 @@ export interface User {
     id: string;
     name: string;
     email: string;
+    role?: string;
 }
 
 export interface Lead {
@@ -183,6 +184,36 @@ export interface Meeting {
         name: string;
         phone: string;
     };
+}
+
+export interface BackendNotification {
+    id: number;
+    user_id: number;
+    lead_id?: number;
+    type: string;
+    title: string;
+    message: string;
+    image_url?: string;
+    is_read: boolean;
+    data?: any;
+    created_at: string;
+    updated_at: string;
+    lead?: Lead;
+}
+
+export interface NotificationsResponse {
+    data: BackendNotification[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+}
+
+export interface NotificationSettings {
+    leads: boolean;
+    meetings: boolean;
+    marketing: boolean;
+    sounds: boolean;
 }
 
 export interface CreateMeetingDto {
@@ -458,9 +489,81 @@ export const getRevenueAnalytics = async (): Promise<RevenueAnalytics | undefine
     }
 };
 
-export const getLeadStats = async (period: string = 'month'): Promise<LeadAnalytics | undefined> => {
+export const getNotifications = async (params?: any): Promise<NotificationsResponse | undefined> => {
     try {
-        const response = await api.get('/leads/stats', { params: { period } });
+        const response = await api.get('/notifications', { params });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const getUnreadNotificationsCount = async (): Promise<{ count: number } | undefined> => {
+    try {
+        const response = await api.get('/notifications/unread-count');
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const markNotificationsRead = async (notificationIds: number[]) => {
+    try {
+        const response = await api.post('/notifications/mark-read', { notification_ids: notificationIds });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const markAllNotificationsRead = async () => {
+    try {
+        const response = await api.post('/notifications/mark-all-read');
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const deleteNotification = async (id: number) => {
+    try {
+        const response = await api.delete(`/notifications/${id}`);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const clearAllNotifications = async () => {
+    try {
+        const response = await api.delete('/notifications/clear-all');
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const getNotificationSettings = async (): Promise<NotificationSettings | undefined> => {
+    try {
+        const response = await api.get('/notifications/settings');
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const updateNotificationSettings = async (settings: Partial<NotificationSettings>) => {
+    try {
+        const response = await api.post('/notifications/settings', settings);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const testPushNotification = async () => {
+    try {
+        const response = await api.post('/notifications/test-push');
         return response.data;
     } catch (error) {
         handleApiError(error);

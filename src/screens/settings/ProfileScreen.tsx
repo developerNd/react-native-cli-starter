@@ -57,14 +57,14 @@ export default function ProfileScreen() {
                 <View style={styles.avatarSection}>
                     <View style={styles.avatarContainer}>
                         <Image
-                            source={{ uri: 'https://picsum.photos/seed/alex/100/100' }}
+                            source={{ uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'U')}&background=1A237E&color=fff` }}
                             style={styles.avatar}
                         />
                         <TouchableOpacity style={styles.cameraButton}>
                             <MaterialIcons name="camera-alt" size={20} color="white" />
                         </TouchableOpacity>
                     </View>
-                    <Text style={styles.roleText}>Senior Sales Manager</Text>
+                    <Text style={styles.roleText}>{user?.role || 'Member'}</Text>
                 </View>
 
                 <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

@@ -84,7 +84,7 @@ export default function ChatDetailsScreen() {
                     <View key={msg.id} style={styles.messageRow}>
                         {msg.sender === 'customer' && (
                             <Image
-                                source={{ uri: 'https://picsum.photos/seed/sarah/100/100' }}
+                                source={{ uri: 'https://ui-avatars.com/api/?name=Sarah+Jenkins&background=random&color=fff' }}
                                 style={styles.avatar}
                             />
                         )}

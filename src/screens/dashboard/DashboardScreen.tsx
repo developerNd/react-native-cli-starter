@@ -30,7 +30,7 @@ export default function DashboardScreen() {
     const [loading, setLoading] = useState(true);
     const [revenueData, setRevenueData] = useState<RevenueAnalytics | null>(null);
 
-    const { syncFcmToken } = useAuth();
+    const { user, syncFcmToken } = useAuth();
     const quickActions = [
         { name: 'Add Lead', icon: 'person-add', path: 'Leads' },
         { name: 'Bot', icon: 'smart-toy', path: 'Bot' },
@@ -84,10 +84,10 @@ export default function DashboardScreen() {
                 contentContainerStyle={styles.scrollContent}
             >
                 <ProfileHeader
-                    name="Alex Rivera"
-                    role="Sales Lead"
-                    imageUrl="https://picsum.photos/seed/alex/100/100"
-                    notificationCount={3}
+                    name={user?.name || 'User'}
+                    role={user?.role || 'Member'}
+                    imageUrl={`https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'U')}&background=1A237E&color=fff`}
+                    notificationCount={0}
                 />
 
                 <RevenueCard

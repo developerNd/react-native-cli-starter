@@ -47,7 +47,7 @@ export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetS
 
     const [assignedFilters, setAssignedFilters] = useState<FilterOption[]>([
         { id: 'all', label: 'All Team', selected: true },
-        { id: 'alex', label: 'Alex R.', selected: false },
+        { id: 'me', label: 'Me', selected: false },
         { id: 'sarah', label: 'Sarah T.', selected: false },
         { id: 'mike', label: 'Mike W.', selected: false },
     ]);

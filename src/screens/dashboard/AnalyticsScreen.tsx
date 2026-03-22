@@ -1,5 +1,6 @@
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
 import { DimensionValue, Dimensions, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -14,6 +15,7 @@ const MONTHLY_TARGET = 100000;
 type TimePeriod = 'Day' | 'Week' | 'Month' | 'Year';
 
 export default function AnalyticsScreen() {
+    const { user } = useAuth();
     const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>('Month');
     const [loading, setLoading] = useState(true);
     const [analytics, setAnalytics] = useState<RevenueAnalytics | null>(null);
@@ -274,13 +276,13 @@ export default function AnalyticsScreen() {
                     {[
                         { name: 'James Wilson', deals: 48, color: '#3B82F6', width: '85%' },
                         { name: 'Sarah Jenkins', deals: 36, color: '#8B5CF6', width: '65%' },
-                        { name: 'Alex Rivera', deals: 24, color: '#EC4899', width: '45%' },
+                        { name: user?.name || 'User', deals: 24, color: '#EC4899', width: '45%' },
                     ].map((performer, idx) => (
                         <View key={idx} style={styles.performerItem}>
                             <View style={styles.performerHeader}>
                                 <View style={styles.performerInfo}>
                                     <Image
-                                        source={{ uri: `https://picsum.photos/seed/${performer.name}/50/50` }}
+                                        source={{ uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(performer.name)}&background=random&color=fff` }}
                                         style={styles.performerAvatar}
                                     />
                                     <Text style={styles.performerName}>{performer.name}</Text>
