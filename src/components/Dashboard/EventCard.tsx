@@ -15,19 +15,23 @@ export const EventCard = ({ title, month, day, timeRange, onPress }: EventCardPr
     <TouchableOpacity
         style={styles.container}
         onPress={onPress}
+        activeOpacity={0.7}
     >
-        <View style={styles.dateBox}>
-            <Text style={styles.dateMonth}>{month.toUpperCase()}</Text>
+        <View style={styles.dateColumn}>
             <Text style={styles.dateDay}>{day}</Text>
+            <Text style={styles.dateMonth}>{month.toUpperCase()}</Text>
         </View>
+        <View style={styles.verticalDivider} />
         <View style={styles.info}>
-            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.title} numberOfLines={1}>{title}</Text>
             <View style={styles.timeRow}>
-                <MaterialIcons name="schedule" size={12} color={COLORS.primary} />
+                <MaterialIcons name="access-time" size={12} color={COLORS.muted} />
                 <Text style={styles.timeText}>{timeRange}</Text>
             </View>
         </View>
-        <MaterialIcons name="chevron-right" size={24} color="#94A3B8" />
+        <View style={styles.actionIcon}>
+            <MaterialIcons name="arrow-forward-ios" size={12} color={COLORS.muted} />
+        </View>
     </TouchableOpacity>
 );
 
@@ -36,31 +40,31 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: COLORS.white,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        borderRadius: BORDER_RADIUS.xl,
-        padding: SPACING.lg,
-        gap: SPACING.lg,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.border,
     },
-    dateBox: {
-        width: 48,
-        height: 48,
-        borderRadius: BORDER_RADIUS.md,
-        backgroundColor: 'rgba(79, 70, 229, 0.05)',
-        borderWidth: 1,
-        borderColor: 'rgba(79, 70, 229, 0.1)',
-        justifyContent: 'center',
+    dateColumn: {
+        width: 45,
         alignItems: 'center',
+        justifyContent: 'center',
     },
     dateMonth: {
-        fontSize: 9,
-        fontWeight: '900',
+        fontSize: 10,
+        fontWeight: '800',
         color: COLORS.primary,
+        marginTop: -2,
     },
     dateDay: {
         fontSize: 18,
-        fontWeight: '900',
-        color: COLORS.text,
+        fontWeight: '800',
+        color: COLORS.slate[800],
+    },
+    verticalDivider: {
+        width: 1,
+        height: '60%',
+        backgroundColor: '#F1F5F9',
+        marginHorizontal: 12,
     },
     info: {
         flex: 1,
@@ -68,7 +72,7 @@ const styles = StyleSheet.create({
     title: {
         fontSize: 14,
         fontWeight: '700',
-        color: COLORS.text,
+        color: COLORS.slate[800],
         marginBottom: 4,
     },
     timeRow: {
@@ -78,7 +82,14 @@ const styles = StyleSheet.create({
     },
     timeText: {
         fontSize: 11,
-        color: COLORS.textSecondary,
-        fontWeight: '500',
+        color: COLORS.muted,
+        fontWeight: '600',
+    },
+    actionIcon: {
+        width: 24,
+        height: 24,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginLeft: 8,
     },
 });

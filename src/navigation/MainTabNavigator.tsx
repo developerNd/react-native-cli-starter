@@ -10,10 +10,11 @@ import LeadsScreen from '../screens/leads/LeadsScreen';
 import MeetingsScreen from '../screens/meetings/MeetingsScreen';
 import ChatScreen from '../screens/chat/LiveChatScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
+import ComingSoonScreen from '../screens/common/ComingSoonScreen';
 
 const Tab = createBottomTabNavigator();
 
-const MainTabNavigator = () => {
+const MainTabNavigator = (props: any) => {
   return (
     <Tab.Navigator
       screenOptions={{
@@ -79,7 +80,6 @@ const MainTabNavigator = () => {
       />
       <Tab.Screen
         name="Chat"
-        component={ChatScreen}
         options={{
           tabBarLabel: 'Chat',
           tabBarIcon: ({ color, focused }) => (
@@ -88,7 +88,9 @@ const MainTabNavigator = () => {
             </View>
           ),
         }}
-      />
+      >
+        {(props) => <ComingSoonScreen {...props} featureName="Live Chat" />}
+      </Tab.Screen>
       <Tab.Screen
         name="Settings"
         component={SettingsScreen}

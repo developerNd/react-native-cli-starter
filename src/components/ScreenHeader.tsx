@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         padding: SPACING.xl,
-        backgroundColor: COLORS.background,
+        backgroundColor: COLORS.white,
     },
     leftContainer: {
         width: 40,
@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
         color: COLORS.text,
     },
     rightContainer: {
-        width: 40,
+        minWidth: 40,
         alignItems: 'flex-end',
     },
 });

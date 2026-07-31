@@ -9,23 +9,36 @@ import {
     TouchableOpacity,
     View,
     TextInput,
+    Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { BORDER_RADIUS, COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../../constants/theme';
-import { getMeetings, Meeting } from '../../lib/api';
+import { getMeetings, deleteMeeting, rescheduleMeeting, assignMeetingHost, TeamMember, Meeting } from '../../lib/api';
 import { useNavigation } from '@react-navigation/native';
+import { MeetingActionSheet } from '../../components/MeetingActionSheet';
+import { RescheduleModal } from '../../components/RescheduleModal';
+import { HostAssignModal } from '../../components/HostAssignModal';
+import { AppModal, AppModalType } from '../../components/AppModal';
+import { toCallablePhone } from '../../lib/phone';
 
 const RECENT_SEARCHES_KEY = '@meeting_recent_searches';
 const MAX_RECENT_SEARCHES = 5;
 
-export default function MeetingsSearchScreen() {
+export default function MeetingsSearchScreen(props: any) {
     const navigation = useNavigation<any>();
     const [searchQuery, setSearchQuery] = useState('');
     const [filteredResults, setFilteredResults] = useState<Meeting[]>([]);
     const [loading, setLoading] = useState(false);
     const [recentSearches, setRecentSearches] = useState<string[]>([]);
+
+    const [actionSheetMeeting, setActionSheetMeeting] = useState<Meeting | null>(null);
+    const [rescheduleTarget, setRescheduleTarget] = useState<Meeting | null>(null);
+    const [cancelTarget, setCancelTarget] = useState<Meeting | null>(null);
+    const [hostTarget, setHostTarget] = useState<Meeting | null>(null);
+    const [cancelling, setCancelling] = useState(false);
+    const [resultModal, setResultModal] = useState<{ type: AppModalType; title: string; message?: string } | null>(null);
 
     useEffect(() => {
         loadRecentSearches();
@@ -101,14 +114,24 @@ export default function MeetingsSearchScreen() {
         }
     };
 
+    const safeParseDate = (dateString: string) => {
+        if (!dateString) return new Date();
+        if (dateString.includes('T') || dateString.includes('Z')) {
+            return new Date(dateString);
+        }
+        return new Date(dateString.replace(' ', 'T') + 'Z');
+    };
+
     const getMeetingType = (meeting: Meeting): 'today' | 'upcoming' | 'past' => {
         const now = new Date();
-        const meetingDate = new Date(meeting.start_time);
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const meetingDay = new Date(meetingDate.getFullYear(), meetingDate.getMonth(), meetingDate.getDate());
-
-        if (meetingDay.getTime() === today.getTime()) return 'today';
-        if (meetingDate > now) return 'upcoming';
+        const meetingDate = safeParseDate(meeting.start_time);
+        
+        // Use UTC for comparison to match dashboard "today" logic
+        const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+        const meetingDayUTC = new Date(Date.UTC(meetingDate.getUTCFullYear(), meetingDate.getUTCMonth(), meetingDate.getUTCDate()));
+        
+        if (meetingDayUTC.getTime() === todayUTC.getTime()) return 'today';
+        if (meetingDate.getTime() > now.getTime()) return 'upcoming';
         return 'past';
     };
 
@@ -131,21 +154,106 @@ export default function MeetingsSearchScreen() {
     };
 
     const formatTime = (dateString: string) => {
-        const date = new Date(dateString);
+        const date = safeParseDate(dateString);
         const now = new Date();
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const meetingDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-        const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
-        if (meetingDay.getTime() === today.getTime()) {
+        
+        const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).getTime();
+        const meetingDayUTC = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())).getTime();
+        
+        const timeStr = date.toLocaleTimeString('en-US', { 
+            hour: 'numeric', 
+            minute: '2-digit', 
+            hour12: true,
+            timeZone: 'UTC'
+        });
+ 
+        if (meetingDayUTC === todayUTC) {
             return `Today, ${timeStr}`;
-        } else if (meetingDay.getTime() === today.getTime() + 86400000) {
+        } else if (meetingDayUTC === todayUTC + 86400000) {
             return `Tomorrow, ${timeStr}`;
-        } else if (meetingDay.getTime() === today.getTime() - 86400000) {
+        } else if (meetingDayUTC === todayUTC - 86400000) {
             return `Yesterday, ${timeStr}`;
         } else {
-            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + `, ${timeStr}`;
+            return date.toLocaleDateString('en-US', { 
+                month: 'short', 
+                day: 'numeric',
+                timeZone: 'UTC'
+            }) + `, ${timeStr}`;
+        }
+    };
+
+    const handleCall = (phone?: string) => {
+        if (!phone) return;
+        Linking.openURL(`tel:${toCallablePhone(phone)}`);
+    };
+
+    const handleWhatsApp = (phone?: string) => {
+        if (!phone) return;
+        const cleanPhone = toCallablePhone(phone).replace(/\D/g, '');
+        Linking.openURL(`whatsapp://send?phone=${cleanPhone}`);
+    };
+
+    const showResult = (type: AppModalType, title: string, message?: string) => {
+        setResultModal({ type, title, message });
+    };
+
+    const handleConfirmReschedule = async (date: string, time: string) => {
+        if (!rescheduleTarget) return;
+        try {
+            const start = safeParseDate(rescheduleTarget.start_time);
+            const end = safeParseDate(rescheduleTarget.end_time);
+            const durationMinutes = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60000));
+
+            const result = await rescheduleMeeting(rescheduleTarget.id, date, time, durationMinutes);
+            const updatedBooking = result?.booking;
+
+            setFilteredResults(prev => prev.map(m => m.id === rescheduleTarget.id ? {
+                ...m,
+                start_time: updatedBooking?.start_time || m.start_time,
+                end_time: updatedBooking?.end_time || m.end_time,
+                status: updatedBooking?.status || 'confirmed',
+            } : m));
+
+            setRescheduleTarget(null);
+            showResult('success', 'Success', 'Meeting rescheduled successfully.');
+        } catch (error: any) {
+            showResult('error', 'Error', error?.message || 'Failed to reschedule meeting');
+        }
+    };
+
+    const confirmCancelMeeting = async () => {
+        if (!cancelTarget) return;
+        try {
+            setCancelling(true);
+            const result = await deleteMeeting(cancelTarget.id);
+            setFilteredResults(prev => prev.map(m => m.id === cancelTarget.id ? {
+                ...m,
+                status: result?.booking?.status || 'cancelled',
+            } : m));
+            setCancelTarget(null);
+            showResult('success', 'Meeting Cancelled', 'This meeting has been marked as cancelled.');
+        } catch (error: any) {
+            setCancelTarget(null);
+            showResult('error', 'Error', error?.message || 'Failed to cancel meeting');
+        } finally {
+            setCancelling(false);
+        }
+    };
+
+    const handleAssignHost = async (member: TeamMember | null) => {
+        if (!hostTarget) return;
+        try {
+            const result = await assignMeetingHost(hostTarget.id, member?.id ?? null);
+            const updatedBooking = result?.booking;
+            setFilteredResults(prev => prev.map(m => m.id === hostTarget.id ? {
+                ...m,
+                user_id: updatedBooking?.user_id ?? member?.id ?? null,
+                assigned_to: member ? { id: member.id, name: member.name, email: member.email } : null,
+            } : m));
+            setHostTarget(null);
+            showResult('success', 'Success', member ? `Assigned to ${member.name}.` : 'Host unassigned.');
+        } catch (error: any) {
+            showResult('error', 'Error', error?.message || 'Failed to assign host');
         }
     };
 
@@ -177,7 +285,13 @@ export default function MeetingsSearchScreen() {
                         {item.location} • {item.lead?.name || 'No attendee'}
                     </Text>
                 </View>
-                <MaterialIcons name="chevron-right" size={24} color={COLORS.slate[300]} />
+                <TouchableOpacity
+                    style={styles.moreBtn}
+                    onPress={() => setActionSheetMeeting(item)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <MaterialIcons name="more-vert" size={20} color={COLORS.slate[400]} />
+                </TouchableOpacity>
             </TouchableOpacity>
         );
     };
@@ -278,6 +392,57 @@ export default function MeetingsSearchScreen() {
             </View>
 
             {renderContent()}
+
+            <MeetingActionSheet
+                visible={!!actionSheetMeeting}
+                onClose={() => setActionSheetMeeting(null)}
+                title={actionSheetMeeting?.title}
+                isCancelled={actionSheetMeeting?.status === 'cancelled'}
+                isPast={!!actionSheetMeeting && getMeetingType(actionSheetMeeting) === 'past'}
+                hasPhone={!!actionSheetMeeting?.lead?.phone}
+                hasMeetingLink={!!actionSheetMeeting?.meeting_link}
+                onViewDetails={() => actionSheetMeeting && navigation.navigate('MeetingDetails', { meeting: actionSheetMeeting })}
+                onCall={() => handleCall(actionSheetMeeting?.lead?.phone)}
+                onWhatsApp={() => handleWhatsApp(actionSheetMeeting?.lead?.phone)}
+                onJoin={() => actionSheetMeeting?.meeting_link && Linking.openURL(actionSheetMeeting.meeting_link)}
+                onReschedule={() => setRescheduleTarget(actionSheetMeeting)}
+                onCancel={() => setCancelTarget(actionSheetMeeting)}
+                onReassignHost={() => setHostTarget(actionSheetMeeting)}
+            />
+
+            <RescheduleModal
+                visible={!!rescheduleTarget}
+                onClose={() => setRescheduleTarget(null)}
+                onConfirm={handleConfirmReschedule}
+            />
+
+            <HostAssignModal
+                visible={!!hostTarget}
+                currentHostId={hostTarget?.user_id}
+                onClose={() => setHostTarget(null)}
+                onSelect={handleAssignHost}
+            />
+
+            <AppModal
+                visible={!!cancelTarget}
+                type="confirm"
+                title="Cancel Meeting"
+                message="Are you sure you want to cancel this meeting? This cannot be undone."
+                confirmText="Cancel Meeting"
+                cancelText="Keep Meeting"
+                destructive
+                loading={cancelling}
+                onConfirm={confirmCancelMeeting}
+                onDismiss={() => setCancelTarget(null)}
+            />
+
+            <AppModal
+                visible={!!resultModal}
+                type={resultModal?.type || 'info'}
+                title={resultModal?.title || ''}
+                message={resultModal?.message}
+                onDismiss={() => setResultModal(null)}
+            />
         </SafeAreaView>
     );
 }
@@ -328,6 +493,11 @@ const styles = StyleSheet.create({
         borderBottomWidth: 1,
         borderBottomColor: COLORS.border,
         gap: SPACING.md,
+    },
+    moreBtn: {
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 4,
     },
     iconContainer: {
         width: 48,

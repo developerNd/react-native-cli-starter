@@ -265,12 +265,12 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: COLORS.white,
     },
     title: {
         fontSize: 32,
-        fontWeight: '800',
-        color: COLORS.text,
+        fontWeight: '700',
+        color: COLORS.slate[800],
         paddingHorizontal: 20,
         marginBottom: 20,
         marginTop: 20,
@@ -281,14 +281,14 @@ const styles = StyleSheet.create({
     searchContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F1F5F9',
-        borderRadius: 12,
+        backgroundColor: COLORS.white,
+        borderRadius: 8,
         paddingHorizontal: 16,
-        paddingVertical: 12,
+        paddingVertical: 8,
         marginBottom: 24,
         gap: 8,
-        borderWidth: 2,
-        borderColor: 'transparent',
+        borderWidth: 1,
+        borderColor: COLORS.border,
     },
     searchContainerFocused: {
         borderColor: COLORS.primary,
@@ -297,18 +297,17 @@ const styles = StyleSheet.create({
     searchInput: {
         flex: 1,
         fontSize: 15,
-        color: COLORS.text,
+        color: COLORS.slate[800],
     },
     profileCard: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         backgroundColor: 'white',
-        borderRadius: 16,
-        padding: 16,
+        paddingVertical: 16,
         marginBottom: 24,
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.border,
     },
     profileLeft: {
         flexDirection: 'row',
@@ -337,7 +336,7 @@ const styles = StyleSheet.create({
     profileName: {
         fontSize: 17,
         fontWeight: '700',
-        color: COLORS.text,
+        color: COLORS.slate[800],
         marginBottom: 2,
     },
     profileRole: {
@@ -364,11 +363,7 @@ const styles = StyleSheet.create({
     },
     settingsCard: {
         backgroundColor: 'white',
-        borderRadius: 16,
-        padding: 4,
         marginBottom: 24,
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
     },
     settingItem: {
         flexDirection: 'row',
@@ -392,7 +387,7 @@ const styles = StyleSheet.create({
     settingTitle: {
         fontSize: 15,
         fontWeight: '600',
-        color: COLORS.text,
+        color: COLORS.slate[800],
         marginBottom: 2,
     },
     settingSubtitle: {
@@ -419,13 +414,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: 'white',
-        borderRadius: 12,
+        borderRadius: 8,
         padding: 16,
         marginTop: 8,
         marginBottom: 16,
         gap: 8,
         borderWidth: 1,
-        borderColor: '#E2E8F0',
+        borderColor: COLORS.border,
     },
     logoutText: {
         fontSize: 15,

@@ -18,22 +18,23 @@ import { COLORS } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigation } from '@react-navigation/native';
 
-export default function ProfileScreen() {
+export default function ProfileScreen(props: any) {
     const navigation = useNavigation();
     const { user, updateProfile } = useAuth();
     const [name, setName] = useState(user?.name || '');
     const [email, setEmail] = useState(user?.email || '');
+    const [phone, setPhone] = useState(user?.phone || '');
     const [loading, setLoading] = useState(false);
 
     const handleUpdateProfile = async () => {
-        if (!name || !email) {
+        if (!name || !email || !phone) {
             Alert.alert('Error', 'Please fill in all fields');
             return;
         }
 
         setLoading(true);
         try {
-            await updateProfile(name, email);
+            await updateProfile(name, email, phone);
             Alert.alert('Success', 'Profile updated successfully');
             navigation.goBack();
         } catch (error: any) {
@@ -89,6 +90,18 @@ export default function ProfileScreen() {
                             placeholderTextColor="#94A3B8"
                             keyboardType="email-address"
                             autoCapitalize="none"
+                        />
+                    </View>
+
+                    <View style={styles.formGroup}>
+                        <Text style={styles.label}>Phone Number</Text>
+                        <TextInput
+                            style={styles.input}
+                            value={phone}
+                            onChangeText={setPhone}
+                            placeholder="Enter your phone number"
+                            placeholderTextColor="#94A3B8"
+                            keyboardType="phone-pad"
                         />
                     </View>
 

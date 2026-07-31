@@ -44,7 +44,7 @@ export default function DashboardScreen() {
             const [leadsRes, dealsRes, meetingsRes, revenueRes] = await Promise.all([
                 getLeads({ per_page: 1 }),
                 getLeads({ stage: ['Deal Closed', 'Payment Received'], per_page: 1 }),
-                getMeetings({ per_page: 2 }),
+                getMeetings({ per_page: 20 }),
                 getRevenueAnalytics()
             ]);
 
@@ -55,12 +55,21 @@ export default function DashboardScreen() {
                 setClosedDealsCount(dealsRes.total || dealsRes.meta?.total || 0);
             }
             if (meetingsRes) {
-                setUpcomingEvents(Array.isArray(meetingsRes) ? meetingsRes.slice(0, 2) : (meetingsRes.data?.slice(0, 2) || []));
+                const rawMeetings = Array.isArray(meetingsRes) ? meetingsRes : (meetingsRes.data || []);
+                const filtered = rawMeetings
+                    .filter((m: Meeting) => new Date(m.start_time) > new Date())
+                    .sort((a: Meeting, b: Meeting) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
+                setUpcomingEvents(filtered.slice(0, 2));
             }
             if (revenueRes) {
                 setRevenueData(revenueRes);
             }
-        } catch (error) {
+        } catch (error: any) {
+            // Silently ignore subscription expiration errors as they are 
+            // handled at the navigation level by SubscriptionGuard
+            if (error?.response?.status === 402 || error?.response?.status === 403 || error?.message?.includes('subscription')) {
+                return;
+            }
             console.error('Failed to fetch dashboard data:', error);
         } finally {
             setLoading(false);
@@ -76,7 +85,7 @@ export default function DashboardScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+            <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
 
             <ScrollView
                 style={styles.scrollView}
@@ -169,7 +178,7 @@ export default function DashboardScreen() {
                                     month={new Date(event.start_time).toLocaleString('en-US', { month: 'short' })}
                                     day={new Date(event.start_time).getDate().toString()}
                                     timeRange={`${new Date(event.start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })} - ${new Date(event.end_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`}
-                                    onPress={() => navigation.navigate('Meetings')}
+                                    onPress={() => navigation.navigate('MeetingDetails', { meeting: event })}
                                 />
                             ))
                         ) : (
@@ -185,7 +194,7 @@ export default function DashboardScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.background,
+        backgroundColor: COLORS.white,
     },
     scrollView: {
         flex: 1,

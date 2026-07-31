@@ -29,6 +29,8 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
     const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
     const [company, setCompany] = useState('');
+    const [city, setCity] = useState('');
+    const [profession, setProfession] = useState('');
     const [source, setSource] = useState('');
     const [stage, setStage] = useState('Lead');
     const [notes, setNotes] = useState('');
@@ -39,6 +41,8 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
             email,
             phone,
             company,
+            city,
+            profession,
             source,
             stage,
             notes,
@@ -48,6 +52,8 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
         setEmail('');
         setPhone('');
         setCompany('');
+        setCity('');
+        setProfession('');
         setSource('');
         setStage('Lead');
         setNotes('');
@@ -106,6 +112,8 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
                         {renderInput('Email Address', email, setEmail, 'john@company.com', 'email', 'email-address')}
                         {renderInput('Phone Number', phone, setPhone, '+1 234 567 8900', 'phone', 'phone-pad')}
                         {renderInput('Company', company, setCompany, 'Acme Corp', 'business')}
+                        {renderInput('City', city, setCity, 'Mumbai, Delhi, etc.', 'location-city')}
+                        {renderInput('Profession/Title', profession, setProfession, 'Software Engineer, Sales Specialist, etc.', 'work')}
                         {renderInput('Lead Source', source, setSource, 'Website, Referral, etc.', 'source')}
 
                         <View style={styles.inputGroup}>

@@ -28,6 +28,7 @@ import { Skeleton } from '../../components/common/Skeleton';
 import { BORDER_RADIUS, COLORS, SPACING } from '../../constants/theme';
 
 import { getLeads, createLead, updateLead, createPayment, Lead } from '../../lib/api';
+import { toCallablePhone } from '../../lib/phone';
 
 export default function LeadsScreen() {
     const { user } = useAuth();
@@ -128,7 +129,12 @@ export default function LeadsScreen() {
             setHasMore(pageNum < totalPages);
             setPage(pageNum);
 
-        } catch (error) {
+        } catch (error: any) {
+            // Silently ignore subscription expiration errors as they are 
+            // handled at the navigation level by SubscriptionGuard
+            if (error?.response?.status === 402 || error?.response?.status === 403 || error?.message?.includes('subscription')) {
+                return;
+            }
             console.error('Fetch Leads Error:', error);
         } finally {
             setLoading(false);
@@ -153,6 +159,47 @@ export default function LeadsScreen() {
         if (!loadingMore && hasMore && !loading) {
             fetchLeads(page + 1, true);
         }
+    };
+
+    const safeParseDate = (dateString: string) => {
+        if (!dateString) return new Date();
+        // Force UTC if Z is missing, regardless of T
+        if (!dateString.includes('Z')) {
+            // Some strings have a space, some have a T, ensure we have T and Z
+            const iso = dateString.replace(' ', 'T');
+            return new Date(iso + 'Z');
+        }
+        return new Date(dateString);
+    };
+
+    const formatDateMinimal = (dateString: string) => {
+        const date = safeParseDate(dateString);
+        const day = date.getUTCDate();
+        const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toLowerCase();
+        const year = date.getUTCFullYear();
+        return `${day} ${month} ${year}`;
+    };
+
+    const formatDateWithTime = (dateString: string) => {
+        if (!dateString) return '';
+        // Parse as UTC (the format in the DB) but display as LOCAL
+        // to match the Dashboard's behavior for Leads.
+        const iso = dateString.replace(' ', 'T');
+        const date = new Date(iso.includes('Z') ? iso : iso + 'Z');
+
+        const day = date.getDate(); // Local day
+        const month = date.toLocaleString('en-US', { month: 'short' }).toLowerCase(); // Local month
+        const year = date.getFullYear(); // Local year
+        
+        let hours = date.getHours(); // Local hours
+        const minutes = date.getMinutes(); // Local minutes
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12;
+        hours = hours ? hours : 12; // the hour '0' should be '12'
+        const strMinutes = minutes < 10 ? '0' + minutes : minutes;
+        const timeStr = `${hours}:${strMinutes} ${ampm}`;
+
+        return `${day} ${month} ${year}, ${timeStr}`;
     };
 
     const getStageStyle = (stage: string) => {
@@ -303,7 +350,7 @@ export default function LeadsScreen() {
             showAlert('error', 'Error', 'No phone number available');
             return;
         }
-        Linking.openURL(`tel:${phone}`);
+        Linking.openURL(`tel:${toCallablePhone(phone)}`);
     };
 
     const handleWhatsApp = (phone: string) => {
@@ -476,24 +523,17 @@ export default function LeadsScreen() {
             {/* Lead List */}
             {loading ? (
                 <ScrollView contentContainerStyle={styles.listContent}>
-                    {[1, 2, 3, 4, 5].map((i) => (
-                        <View key={i} style={[styles.leadCard, { gap: 12 }]}>
-                            <View style={{ flexDirection: 'row', gap: 12 }}>
-                                <Skeleton width={48} height={48} borderRadius={12} />
-                                <View style={{ flex: 1, gap: 8 }}>
-                                    <Skeleton width="60%" height={16} />
-                                    <Skeleton width="40%" height={12} />
-                                    <View style={{ flexDirection: 'row', gap: 6 }}>
-                                        <Skeleton width={60} height={20} borderRadius={8} />
-                                        <Skeleton width={60} height={20} borderRadius={8} />
-                                    </View>
+                    {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+                        <View key={i}>
+                            <View style={[styles.leadRow, { gap: 8 }]}>
+                                <Skeleton width="55%" height={15} />
+                                <Skeleton width="35%" height={11} />
+                                <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
+                                    <Skeleton width={55} height={20} borderRadius={6} />
+                                    <Skeleton width={70} height={20} borderRadius={6} />
                                 </View>
                             </View>
-                            <View style={{ flexDirection: 'row', gap: 8 }}>
-                                <Skeleton width="30%" height={32} borderRadius={8} />
-                                <Skeleton width="30%" height={32} borderRadius={8} />
-                                <Skeleton width="30%" height={32} borderRadius={8} />
-                            </View>
+                            {i < 7 && <View style={styles.separator} />}
                         </View>
                     ))}
                 </ScrollView>
@@ -522,70 +562,65 @@ export default function LeadsScreen() {
                     renderItem={({ item: lead }: { item: Lead }) => {
                         const stageStyle = getStageStyle(lead.stage || 'New');
                         const tempStyle = getTemperatureStyle(lead.status || 'Warm');
-                        const initials = lead.initials || lead.name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase();
-                        const color = lead.color || COLORS.primary; // Or generate random color
 
                         return (
                             <TouchableOpacity
-                                style={styles.leadCard}
+                                style={styles.leadRow}
                                 onPress={() => navigation.navigate('LeadProfile', { id: lead.id })}
+                                activeOpacity={0.6}
                             >
-                                <View style={styles.cardHeader}>
-                                    <View style={styles.leadMain}>
-                                        <View style={[styles.avatarBox, { backgroundColor: color }]}>
-                                            <Text style={styles.avatarText}>{initials}</Text>
-                                        </View>
-                                        <View style={styles.leadInfo}>
-                                            <Text style={styles.leadName} numberOfLines={1}>{lead.name}</Text>
-                                            <View style={styles.leadSourceRow}>
-                                                <MaterialIcons name="language" size={12} color={COLORS.muted} />
-                                                <Text style={styles.leadTitle} numberOfLines={1}>{lead.source || 'Unknown'} • {lead.assigned_to || 'Unassigned'}</Text>
-                                            </View>
-                                            <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
-                                                <TouchableOpacity onPress={() => handleQuickAction(lead)}>
-                                                    <View style={[styles.statusBadge, { backgroundColor: tempStyle.bg, borderColor: tempStyle.border }]}>
-                                                        <Text style={[styles.statusText, { color: tempStyle.text }]}>{(lead.status || 'Warm').toUpperCase()}</Text>
-                                                    </View>
-                                                </TouchableOpacity>
-                                                <TouchableOpacity onPress={() => handleQuickAction(lead)}>
-                                                    <View style={[styles.statusBadge, { backgroundColor: stageStyle.bg, borderColor: stageStyle.border }]}>
-                                                        <Text style={[styles.statusText, { color: stageStyle.text }]}>{(lead.stage || 'New').toUpperCase()}</Text>
-                                                    </View>
-                                                </TouchableOpacity>
-                                            </View>
+                                {/* Left: name + meta */}
+                                <View style={styles.leadInfo}>
+                                    <View style={styles.nameHeader}>
+                                        <Text style={styles.leadName} numberOfLines={1}>{lead.name}</Text>
+                                        <View style={styles.headerActions}>
+                                            <TouchableOpacity
+                                                style={[styles.miniActionBtn, { backgroundColor: '#F0FDF4' }]}
+                                                onPress={() => handleWhatsApp(lead.phone)}
+                                            >
+                                                <FontAwesome name="whatsapp" size={14} color="#16A34A" />
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={[styles.miniActionBtn, { backgroundColor: '#EFF6FF' }]}
+                                                onPress={() => handleCall(lead.phone)}
+                                            >
+                                                <MaterialIcons name="call" size={14} color="#2563EB" />
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={[styles.miniActionBtn, { backgroundColor: '#F8FAFC' }]}
+                                                onPress={() => handleQuickAction(lead)}
+                                            >
+                                                <MaterialIcons name="more-vert" size={14} color={COLORS.textSecondary} />
+                                            </TouchableOpacity>
                                         </View>
                                     </View>
-                                    <View style={styles.cardRight}>
-                                        <Text style={styles.updatedText}>{lead.updated_at ? new Date(lead.updated_at).toLocaleDateString() : ''}</Text>
-                                    </View>
-                                </View>
 
-                                <View style={styles.cardActions}>
-                                    <TouchableOpacity
-                                        style={styles.callBtn}
-                                        onPress={() => handleCall(lead.phone)}
-                                    >
-                                        <MaterialIcons name="call" size={16} color={COLORS.white} />
-                                        <Text style={styles.callBtnText}>Call</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={styles.whatsappBtn}
-                                        onPress={() => handleWhatsApp(lead.phone)}
-                                    >
-                                        <FontAwesome name="whatsapp" size={16} color={COLORS.white} />
-                                        <Text style={styles.whatsappBtnText}>WhatsApp</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={styles.editBtn}
-                                        onPress={() => handleQuickAction(lead)}
-                                    >
-                                        <MaterialIcons name="edit" size={16} color={COLORS.text} />
-                                        <Text style={styles.editBtnText}>Edit</Text>
-                                    </TouchableOpacity>
+                                    <View style={styles.leadSourceRow}>
+                                        <MaterialIcons name="work-outline" size={12} color={COLORS.slate[400]} />
+                                        <Text style={styles.leadTitle} numberOfLines={1}>{lead.profession || 'Professional'}</Text>
+                                        <View style={styles.metaDivider} />
+                                        <MaterialIcons name="place" size={12} color={COLORS.slate[400]} />
+                                        <Text style={styles.leadTitle} numberOfLines={1}>{lead.city || 'Location N/A'}</Text>
+                                    </View>
+
+                                    <View style={styles.badgeRow}>
+                                        <View style={[styles.statusBadge, { backgroundColor: tempStyle.bg, borderColor: tempStyle.border }]}>
+                                            <View style={[styles.dot, { backgroundColor: tempStyle.text }]} />
+                                            <Text style={[styles.statusText, { color: tempStyle.text }]}>{(lead.status || 'Warm').toUpperCase()}</Text>
+                                        </View>
+                                        <View style={[styles.statusBadge, { backgroundColor: stageStyle.bg, borderColor: stageStyle.border }]}>
+                                            <Text style={[styles.statusText, { color: stageStyle.text }]}>{(lead.stage || 'New').toUpperCase()}</Text>
+                                        </View>
+                                        <View style={{ flex: 1 }} />
+                                        {lead.created_at && (
+                                            <Text style={styles.updatedText}>{formatDateWithTime(lead.created_at)}</Text>
+                                        )}
+                                    </View>
                                 </View>
                             </TouchableOpacity>
                         );
                     }}
+                    ItemSeparatorComponent={() => <View style={styles.separator} />}
                 />
             )}
 
@@ -659,7 +694,7 @@ export default function LeadsScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.background,
+        backgroundColor: COLORS.white,
     },
     header: {
         backgroundColor: COLORS.white,
@@ -694,7 +729,7 @@ const styles = StyleSheet.create({
         width: 40,
         height: 40,
         borderRadius: 20,
-        backgroundColor: '#F1F5F9',
+        backgroundColor: COLORS.slate[100],
         borderWidth: 1,
         borderColor: COLORS.border,
         justifyContent: 'center',
@@ -711,11 +746,11 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F1F5F9',
+        backgroundColor: COLORS.slate[100],
         borderRadius: BORDER_RADIUS.lg,
         paddingHorizontal: SPACING.md,
-        height: 48,
-        borderWidth: 2,
+        height: 44,
+        borderWidth: 1.5,
         borderColor: 'transparent',
     },
     searchContainerFocused: {
@@ -763,154 +798,106 @@ const styles = StyleSheet.create({
         gap: 4,
     },
     chipActive: {
-        backgroundColor: '#0F172A',
-        borderColor: '#0F172A',
+        backgroundColor: COLORS.primary,
+        borderColor: COLORS.primary,
     },
     chipText: {
         fontSize: 11,
-        fontWeight: '700',
+        fontWeight: '600',
         color: COLORS.textSecondary,
     },
     chipTextActive: {
         color: COLORS.white,
     },
     listContent: {
-        padding: SPACING.lg,
-        gap: SPACING.md,
+        paddingBottom: 100,
     },
-    leadCard: {
+    leadRow: {
         backgroundColor: COLORS.white,
-        borderRadius: BORDER_RADIUS.xl,
-        padding: SPACING.lg,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-
+        paddingHorizontal: SPACING.lg,
+        paddingVertical: SPACING.md,
     },
-    cardHeader: {
+    separator: {
+        height: 1,
+        backgroundColor: COLORS.border,
+        marginHorizontal: SPACING.lg,
+    },
+    nameHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        marginBottom: SPACING.lg,
-    },
-    leadMain: {
-        flexDirection: 'row',
-        gap: SPACING.md,
-        flex: 1,
-    },
-    avatarBox: {
-        width: 48,
-        height: 48,
-        borderRadius: BORDER_RADIUS.md,
-        justifyContent: 'center',
-
         alignItems: 'center',
+        marginBottom: 4,
     },
-    avatarText: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: COLORS.white,
+    headerActions: {
+        flexDirection: 'row',
+        gap: 6,
+    },
+    miniActionBtn: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     leadInfo: {
         flex: 1,
-        justifyContent: 'center',
     },
     leadName: {
-        fontSize: 16,
-        fontWeight: '800',
-        color: COLORS.text,
+        fontSize: 15,
+        fontWeight: '700',
+        color: COLORS.slate[800],
+        flex: 1,
+        marginRight: 8,
     },
     leadSourceRow: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        marginTop: 2,
+        marginBottom: 8,
+    },
+    metaDivider: {
+        width: 3,
+        height: 3,
+        borderRadius: 1.5,
+        backgroundColor: COLORS.slate[300],
+        marginHorizontal: 4,
     },
     leadTitle: {
         fontSize: 11,
-        color: '#94A3B8',
-        fontWeight: '700',
+        color: COLORS.slate[400],
+        fontWeight: '600',
         textTransform: 'uppercase',
+        letterSpacing: 0.3,
     },
-    cardRight: {
-        alignItems: 'flex-end',
-        gap: 8,
+    badgeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        flexWrap: 'nowrap',
+    },
+    dot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        marginRight: 4,
     },
     statusBadge: {
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 6,
         borderWidth: 1,
     },
     statusText: {
         fontSize: 10,
-        fontWeight: '900',
-        letterSpacing: 0.5,
+        fontWeight: '800',
+        letterSpacing: 0.2,
     },
     updatedText: {
         fontSize: 10,
-        color: '#94A3B8',
+        color: COLORS.muted,
         fontWeight: '600',
-    },
-    cardActions: {
-        flexDirection: 'row',
-        gap: SPACING.md,
-    },
-    callBtn: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: COLORS.primary,
-        height: 36,
-        borderRadius: BORDER_RADIUS.md,
-        gap: 6,
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.2,
-        shadowRadius: 4,
-    },
-    callBtnText: {
-        color: COLORS.white,
-        fontWeight: '700',
-        fontSize: 12,
-    },
-    whatsappBtn: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#25D366', // WhatsApp Green
-        height: 36,
-        borderRadius: BORDER_RADIUS.md,
-        gap: 6,
-        shadowColor: '#25D366',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.2,
-        shadowRadius: 4,
-    },
-    whatsappBtnText: {
-        color: COLORS.white,
-        fontWeight: '700',
-        fontSize: 12,
-    },
-    editBtn: {
-        flex: 0.6,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#F1F5F9',
-        height: 36,
-        borderRadius: BORDER_RADIUS.md,
-        gap: 6,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-    },
-    editBtnText: {
-        color: COLORS.text,
-        fontWeight: '700',
-        fontSize: 12,
+        marginLeft: 'auto',
     },
 });

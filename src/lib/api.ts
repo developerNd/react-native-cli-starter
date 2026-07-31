@@ -39,17 +39,25 @@ api.interceptors.response.use(
 );
 
 const handleApiError = (error: any) => {
-    console.error('[API] handleApiError called. isAxios:', axios.isAxiosError(error));
     if (axios.isAxiosError(error)) {
         const axiosError = error as AxiosError<any>;
         const status = axiosError.response?.status;
         const data = axiosError.response?.data;
-        const url = axiosError.config?.url;
-        console.error(`[API] status: ${status} | url: ${url} | data type: ${typeof data} | data:`, JSON.stringify(data)?.slice(0, 300));
 
         // Server returned HTML instead of JSON (e.g. 404 page, hosting error, wrong URL)
         if (typeof data === 'string' && data.trim().startsWith('<')) {
             throw new Error(`Cannot connect to server (HTTP ${status}). Check your API URL or network connection.`);
+        }
+
+        if (status === 402 || status === 403 || (data?.message && data.message.toLowerCase().includes('subscription'))) {
+            const subMsg = data?.message || 'Your subscription has expired. Please renew to continue.';
+            
+            // Signal the subscription guard to update
+            authEvents.emitSubscriptionExpired(data);
+            
+            // Still emit error for fallback or logging
+            authEvents.emitError(subMsg);
+            throw new Error(subMsg);
         }
 
         if (status === 422) {
@@ -61,16 +69,32 @@ const handleApiError = (error: any) => {
 
         throw new Error(data?.message || `Request failed with status ${status}`);
     }
+
     // Network error (no response at all)
-    console.error('[API] Network/non-Axios error:', error?.message);
-    throw new Error(error?.message || 'Network error. Please check your connection.');
+    const networkMsg = 'Network error. Please check your internet connection.';
+    authEvents.emitError(networkMsg);
+    throw new Error(networkMsg);
 };
 
+export type UserRole = 'Super Admin' | 'Admin' | 'Manager' | 'Agent';
+export type UserType = 'agency' | 'individual' | 'super_admin';
+
 export interface User {
-    id: string;
+    id: number | string;
     name: string;
     email: string;
-    role?: string;
+    phone?: string;
+    role: UserRole;
+    user_type: UserType;
+    company_id: number | null;
+    company?: {
+        id?: number;
+        name?: string;
+        plan?: string;
+        status?: string;
+        type?: string;
+        expires_at?: string;
+    };
 }
 
 export interface Lead {
@@ -79,6 +103,8 @@ export interface Lead {
     email: string;
     phone: string;
     company?: string;
+    city?: string;
+    profession?: string;
     title?: string;
     stage: string;
     status: 'Hot' | 'Warm' | 'Cold';
@@ -176,14 +202,25 @@ export interface Meeting {
     end_time: string;
     location?: string;
     lead_id?: number | null;
-    status: 'scheduled' | 'cancelled' | 'completed';
+    // Backend values (see bookings table): 'confirmed', 'cancelled', 'rescheduled', etc.
+    status: string;
     created_at: string;
     updated_at: string;
+    meeting_link?: string;
     lead?: {
         id: number;
         name: string;
         phone: string;
     };
+    user_id?: number | null;
+    assigned_to?: {
+        id: number;
+        name: string;
+        email: string;
+    } | null;
+    // Booking-level fields, distinct from the lead's own notes.
+    notes?: string | null;
+    outcome?: string | null;
 }
 
 export interface BackendNotification {
@@ -210,10 +247,17 @@ export interface NotificationsResponse {
 }
 
 export interface NotificationSettings {
-    leads: boolean;
-    meetings: boolean;
-    marketing: boolean;
-    sounds: boolean;
+    email_notifications: {
+        new_lead: boolean;
+        meeting_booked: boolean;
+        daily_digest: boolean;
+    };
+    push_notifications: {
+        new_lead: boolean;
+        meeting_booked: boolean;
+        security_alerts: boolean;
+    };
+    sounds?: boolean;
 }
 
 export interface CreateMeetingDto {
@@ -226,9 +270,17 @@ export interface CreateMeetingDto {
 }
 
 
+export const getCurrentUser = async () => {
+    try {
+        const response = await api.get('/user');
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
 export const login = async (email: string, password: string) => {
     try {
-        console.log('[API] login() POST /login for:', email);
         const response = await api.post('/login', {
             email,
             password,
@@ -236,7 +288,6 @@ export const login = async (email: string, password: string) => {
             // NOTE: fcm_token intentionally omitted here — the remote DB is missing
             // the fcm_token column. FCM token is synced separately after login.
         });
-        console.log('[API] login() success, status:', response.status, '| data keys:', Object.keys(response.data));
         const token = response.data.token || response.data.access_token;
         if (token) {
             await AsyncStorage.setItem('token', token);
@@ -248,13 +299,14 @@ export const login = async (email: string, password: string) => {
     }
 };
 
-export const signup = async (name: string, email: string, password: string) => {
+export const signup = async (name: string, email: string, password: string, phone: string) => {
     try {
         const response = await api.post('/register', {
             name,
             email,
             password,
-            password_confirmation: password
+            password_confirmation: password,
+            phone,
         });
         const token = response.data.token || response.data.access_token;
         if (token) {
@@ -266,11 +318,21 @@ export const signup = async (name: string, email: string, password: string) => {
     }
 };
 
-export const updateProfile = async (id: string, name: string, email: string) => {
+export const forgotPassword = async (email: string) => {
+    try {
+        const response = await api.post('/forgot-password', { email });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const updateProfile = async (id: string, name: string, email: string, phone: string) => {
     try {
         const response = await api.put(`/users/${id}`, {
             name,
             email,
+            phone,
         });
         return response.data;
     } catch (error) {
@@ -374,6 +436,14 @@ export const getMeetings = async (params?: any) => {
                         name: nameAnswer?.answer || 'Guest',
                         phone: phoneAnswer?.answer || '',
                     },
+                    user_id: booking.user_id,
+                    assigned_to: booking.user ? {
+                        id: booking.user.id,
+                        name: booking.user.name,
+                        email: booking.user.email,
+                    } : null,
+                    notes: booking.notes,
+                    outcome: booking.outcome,
                     questionnaire: answers.map((a: any) => ({
                         question: a.question || '',
                         answer: a.answer || ''
@@ -418,6 +488,14 @@ export const getMeetings = async (params?: any) => {
                         name: nameAnswer?.answer || 'Guest',
                         phone: phoneAnswer?.answer || '',
                     },
+                    user_id: booking.user_id,
+                    assigned_to: booking.user ? {
+                        id: booking.user.id,
+                        name: booking.user.name,
+                        email: booking.user.email,
+                    } : null,
+                    notes: booking.notes,
+                    outcome: booking.outcome,
                     questionnaire: answers.map((a: any) => ({
                         question: a.question || '',
                         answer: a.answer || ''
@@ -433,6 +511,157 @@ export const getMeetings = async (params?: any) => {
     }
 };
 
+export interface TeamMember {
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    status: string;
+    last_active_at?: string;
+}
+
+export const getTeamMembers = async (): Promise<TeamMember[]> => {
+    try {
+        const response = await api.get('/team');
+        return response.data?.members || [];
+    } catch (error) {
+        handleApiError(error);
+        return [];
+    }
+};
+
+export const assignMeetingHost = async (id: number | string, userId: number | null) => {
+    try {
+        // user_id: 0 tells the backend to unassign (see BookingController::update)
+        const response = await api.put(`/bookings/${id}`, { user_id: userId ?? 0 });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+// ---- Event Types ----
+
+export type QuestionType = 'text' | 'textarea' | 'radio' | 'checkbox' | 'dropdown' | 'date' | 'time' | 'phone' | 'email';
+
+export interface EventTypeQuestion {
+    id: string;
+    question: string;
+    type: QuestionType;
+    required: boolean;
+    options?: string[];
+    placeholder?: string;
+    description?: string;
+    isLocked?: boolean;
+}
+
+export interface TimeBreak {
+    id: string;
+    label?: string;
+    startTime: string; // HH:mm
+    endTime: string; // HH:mm
+}
+
+export interface TimeSlotRule {
+    id: string;
+    startTime: string; // HH:mm
+    endTime: string; // HH:mm
+    daysOfWeek: number[]; // 0=Sun .. 6=Sat
+    breaks?: TimeBreak[];
+}
+
+export interface SpecificDateOverride {
+    id: string;
+    date: string; // YYYY-MM-DD
+    startTime: string; // HH:mm
+    endTime: string; // HH:mm
+    breaks?: TimeBreak[];
+}
+
+export interface EventTypeScheduling {
+    bufferBefore: number; // minutes
+    bufferAfter: number; // minutes
+    minimumNotice: number; // hours
+    dailyLimit: number;
+    weeklyLimit: number;
+    dateRange: number; // days
+    timezone: string;
+    /** @deprecated Weekly hours and specific-date overrides now apply together — this no longer affects availability. */
+    availabilityType?: 'recurring' | 'specific_dates';
+    timeSlots: TimeSlotRule[];
+    specificDates?: SpecificDateOverride[];
+}
+
+export interface EventType {
+    id: number;
+    title: string;
+    description?: string;
+    duration: number; // minutes
+    slot_interval?: number;
+    slug?: string;
+    location?: 'video' | 'phone' | 'in-person' | string;
+    video_platform?: string;
+    location_details?: string;
+    questions?: EventTypeQuestion[];
+    scheduling?: EventTypeScheduling;
+    active: boolean;
+    color?: string;
+    type?: 'one_on_one' | 'group';
+    max_invitees?: number | null;
+    max_bookings_per_invitee?: number | null;
+    invitee_booking_limit_timeframe?: 'ACTIVE' | 'PER_DAY' | 'PER_WEEK' | 'PER_MONTH';
+    redirect_url?: string;
+    teamMembers?: TeamMember[];
+    created_at?: string;
+    updated_at?: string;
+}
+
+export const getEventTypes = async (): Promise<EventType[]> => {
+    try {
+        const response = await api.get('/event-types');
+        return response.data?.data || [];
+    } catch (error) {
+        handleApiError(error);
+        return [];
+    }
+};
+
+export const getEventType = async (id: number | string): Promise<EventType | undefined> => {
+    try {
+        const response = await api.get(`/event-types/${id}`);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const createEventType = async (data: Partial<EventType>) => {
+    try {
+        const response = await api.post('/event-types', data);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const updateEventType = async (id: number | string, data: Partial<EventType>) => {
+    try {
+        const response = await api.put(`/event-types/${id}`, data);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const deleteEventType = async (id: number | string) => {
+    try {
+        await api.delete(`/event-types/${id}`);
+        return true;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
 export const createMeeting = async (data: CreateMeetingDto) => {
     try {
         const response = await api.post('/meetings', data);
@@ -444,7 +673,9 @@ export const createMeeting = async (data: CreateMeetingDto) => {
 
 export const updateMeeting = async (id: number | string, data: Partial<Meeting>) => {
     try {
-        const response = await api.put(`/meetings/${id}`, data);
+        // Meetings shown on mobile are bookings (from GET /bookings) — updates/deletes
+        // must go through /bookings/{id}, not /meetings/{id} (a different resource).
+        const response = await api.put(`/bookings/${id}`, data);
         return response.data;
     } catch (error) {
         handleApiError(error);
@@ -453,8 +684,19 @@ export const updateMeeting = async (id: number | string, data: Partial<Meeting>)
 
 export const deleteMeeting = async (id: number | string) => {
     try {
-        await api.delete(`/meetings/${id}`);
-        return true;
+        // Despite the DELETE verb, the backend marks the booking status='cancelled'
+        // rather than removing the row, so it stays visible in listings/history.
+        const response = await api.delete(`/bookings/${id}`);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const rescheduleMeeting = async (id: number | string, date: string, time: string, duration: number) => {
+    try {
+        const response = await api.patch(`/bookings/${id}/reschedule`, { date, time, duration });
+        return response.data;
     } catch (error) {
         handleApiError(error);
     }

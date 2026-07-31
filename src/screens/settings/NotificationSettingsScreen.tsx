@@ -8,26 +8,31 @@ import {
   ActivityIndicator,
   Alert,
   TouchableOpacity,
-  Linking,
   AppState,
-  Platform
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../../constants/theme';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { getNotificationSettings, updateNotificationSettings, NotificationSettings, testPushNotification } from '../../lib/api';
+import { getNotificationSettings, updateNotificationSettings, NotificationSettings } from '../../lib/api';
 import { NotificationService } from '../../lib/notifications';
+import { authEvents } from '../../lib/authEvents';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 export default function NotificationSettingsScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<NotificationSettings>({
-    leads: true,
-    meetings: true,
-    marketing: true,
+    email_notifications: {
+      new_lead: false,
+      meeting_booked: false,
+      daily_digest: false
+    },
+    push_notifications: {
+      new_lead: true,
+      meeting_booked: true,
+      security_alerts: true
+    },
     sounds: true
   });
-  const [testing, setTesting] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<number | null>(null);
 
   useEffect(() => {
@@ -40,7 +45,15 @@ export default function NotificationSettingsScreen({ navigation }: any) {
       }
     });
 
-    return () => subscription.remove();
+    // Refresh status once the permission modal's Enable flow (triggered below) completes
+    const unsubscribePermission = authEvents.onPermissionResult((status) => {
+      setPermissionStatus(status);
+    });
+
+    return () => {
+      subscription.remove();
+      unsubscribePermission();
+    };
   }, []);
 
   const checkSystemPermissions = async () => {
@@ -48,12 +61,10 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     setPermissionStatus(status);
   };
 
-  const handleOpenSettings = () => {
-    if (Platform.OS === 'ios') {
-      Linking.openURL('app-settings:');
-    } else {
-      Linking.openSettings();
-    }
+  const handleManagePermission = () => {
+    // Always route through the custom modal instead of jumping straight to system Settings;
+    // the modal itself falls back to Settings if the permission turns out to be hard-denied.
+    authEvents.emitNotificationPermissionPrompt(true);
   };
 
   const loadSettings = async () => {
@@ -68,56 +79,36 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     }
   };
 
-  const toggleSetting = async (key: keyof NotificationSettings) => {
-    const newVal = !settings[key];
+  const toggleSetting = async (channel: 'email_notifications' | 'push_notifications', key: string) => {
+    const currentChannel = settings[channel] as any;
+    const newVal = !currentChannel[key];
     const oldSettings = { ...settings };
-    
-    // Optimistic update
-    setSettings(prev => ({ ...prev, [key]: newVal }));
+
+    setSettings(prev => ({
+      ...prev,
+      [channel]: {
+        ...prev[channel],
+        [key]: newVal
+      }
+    }));
 
     try {
-      await updateNotificationSettings({ [key]: newVal });
+      await updateNotificationSettings({
+        [channel]: {
+          [key]: newVal
+        }
+      });
     } catch (error) {
       Alert.alert('Error', 'Failed to update setting');
       setSettings(oldSettings);
     }
   };
 
-  const handleTestNotification = async () => {
-    try {
-      setTesting(true);
-      const result = await testPushNotification();
-      if (result) {
-        Alert.alert('Success', 'Test notification sent to your device(s). It should arrive in a few seconds.');
-      }
-    } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.error || 'Failed to send test notification');
-    } finally {
-      setTesting(false);
-    }
-  };
+  const isPermissionGranted = permissionStatus === 1 || permissionStatus === 2;
 
-  const SettingItem = ({ 
-    title, 
-    description, 
-    value, 
-    onToggle, 
-    icon 
-  }: { 
-    title: string; 
-    description: string; 
-    value: boolean; 
-    onToggle: () => void;
-    icon: string;
-  }) => (
-    <View style={styles.settingItem}>
-      <View style={[styles.iconContainer, { backgroundColor: value ? `${COLORS.primary}10` : COLORS.slate[100] }]}>
-        <MaterialIcons name={icon} size={22} color={value ? COLORS.primary : COLORS.slate[400]} />
-      </View>
-      <View style={styles.textContainer}>
-        <Text style={styles.settingTitle}>{title}</Text>
-        <Text style={styles.settingDescription}>{description}</Text>
-      </View>
+  const Row = ({ title, value, onToggle, last }: { title: string; value: boolean; onToggle: () => void; last?: boolean }) => (
+    <View style={[styles.row, last && styles.rowLast]}>
+      <Text style={styles.rowTitle}>{title}</Text>
       <Switch
         value={value}
         onValueChange={onToggle}
@@ -130,7 +121,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScreenHeader title="Notification Settings" showBack onBackPress={() => navigation.goBack()} />
-      
+
       {loading ? (
         <View style={styles.loader}>
           <ActivityIndicator size="large" color={COLORS.primary} />
@@ -138,97 +129,57 @@ export default function NotificationSettingsScreen({ navigation }: any) {
       ) : (
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>System Permissions</Text>
-            <View style={styles.permissionBox}>
-              <View style={styles.permissionInfo}>
-                <View style={[
-                  styles.statusBadge, 
-                  { backgroundColor: permissionStatus === 1 ? COLORS.successLight : COLORS.dangerLight }
-                ]}>
-                  <View style={[
-                    styles.statusDot, 
-                    { backgroundColor: permissionStatus === 1 ? COLORS.success : COLORS.danger }
-                  ]} />
-                  <Text style={[
-                    styles.statusText, 
-                    { color: permissionStatus === 1 ? COLORS.success : COLORS.danger }
-                  ]}>
-                    {permissionStatus === 1 ? 'Authorized' : 'Disabled'}
-                  </Text>
-                </View>
-                <Text style={styles.permissionDescription}>
-                  System-level notifications must be enabled for you to receive any alerts.
+            <View style={styles.permissionRow}>
+              <Text style={styles.rowTitle}>
+                Notifications: <Text style={{ color: isPermissionGranted ? COLORS.success : COLORS.danger }}>
+                  {isPermissionGranted ? 'On' : 'Off'}
                 </Text>
-              </View>
-              <TouchableOpacity style={styles.settingsLink} onPress={handleOpenSettings}>
-                <Text style={styles.settingsLinkText}>Open System Settings</Text>
-                <MaterialIcons name="open-in-new" size={16} color={COLORS.primary} />
+              </Text>
+              <TouchableOpacity onPress={handleManagePermission}>
+                <Text style={styles.linkText}>{isPermissionGranted ? 'Manage' : 'Enable'}</Text>
               </TouchableOpacity>
             </View>
-          </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Alert Preferences</Text>
-            <SettingItem
-              title="New Leads"
-              description="Receive alerts when new leads are assigned to you."
-              icon="person-add"
-              value={settings.leads}
-              onToggle={() => toggleSetting('leads')}
+            <Text style={styles.groupTitle}>Leads</Text>
+            <Row
+              title="Email"
+              value={settings?.email_notifications?.new_lead || false}
+              onToggle={() => toggleSetting('email_notifications', 'new_lead')}
             />
-            <SettingItem
-              title="Meeting Reminders"
-              description="Get notified about upcoming meetings and events."
-              icon="event"
-              value={settings.meetings}
-              onToggle={() => toggleSetting('meetings')}
+            <Row
+              title="Push"
+              value={settings?.push_notifications?.new_lead || false}
+              onToggle={() => toggleSetting('push_notifications', 'new_lead')}
             />
-            <SettingItem
-              title="Marketing & Updates"
-              description="Special offers, feature updates, and tips."
-              icon="campaign"
-              value={settings.marketing}
-              onToggle={() => toggleSetting('marketing')}
-            />
-          </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>App Behavior</Text>
-            <SettingItem
-              title="Notification Sounds"
-              description="Play sound when a notification arrives."
-              icon="volume-up"
-              value={settings.sounds}
-              onToggle={() => toggleSetting('sounds')}
+            <Text style={styles.groupTitle}>Meetings</Text>
+            <Row
+              title="Email"
+              value={settings?.email_notifications?.meeting_booked || false}
+              onToggle={() => toggleSetting('email_notifications', 'meeting_booked')}
             />
-          </View>
+            <Row
+              title="Push"
+              value={settings?.push_notifications?.meeting_booked || false}
+              onToggle={() => toggleSetting('push_notifications', 'meeting_booked')}
+            />
 
-          <View style={[styles.section, styles.testSection]}>
-            <Text style={styles.sectionTitle}>Troubleshooting</Text>
-            <Text style={styles.testDescription}>
-              Not receiving alerts? Use the button below to send a trigger to all your registered devices.
-            </Text>
-            <TouchableOpacity 
-              style={[styles.testButton, testing && styles.testButtonDisabled]} 
-              onPress={handleTestNotification}
-              disabled={testing}
-            >
-              {testing ? (
-                <ActivityIndicator size="small" color={COLORS.white} />
-              ) : (
-                <>
-                  <MaterialIcons name="send" size={18} color={COLORS.white} style={{ marginRight: 8 }} />
-                  <Text style={styles.testButtonText}>Send Test Notification</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.infoBox}>
-            <MaterialIcons name="info-outline" size={20} color={COLORS.slate[500]} />
-            <Text style={styles.infoText}>
-              System-wide notifications can be managed in your device's System Settings.
-            </Text>
+            <Text style={styles.groupTitle}>Other</Text>
+            <Row
+              title="Daily Digest"
+              value={settings?.email_notifications?.daily_digest || false}
+              onToggle={() => toggleSetting('email_notifications', 'daily_digest')}
+            />
+            <Row
+              title="Sounds"
+              value={settings.sounds || false}
+              onToggle={() => {
+                const newVal = !settings.sounds;
+                setSettings(prev => ({ ...prev, sounds: newVal }));
+                updateNotificationSettings({ sounds: newVal });
+              }}
+              last
+            />
           </View>
         </ScrollView>
       )}
@@ -251,140 +202,46 @@ const styles = StyleSheet.create({
   },
   section: {
     backgroundColor: COLORS.white,
-    borderRadius: 16,
-    padding: SPACING.md,
-    marginBottom: SPACING.xl,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
+    borderRadius: 12,
+    paddingHorizontal: SPACING.md,
   },
-  sectionTitle: {
-    fontSize: FONT_SIZES.sm,
+  groupTitle: {
+    fontSize: FONT_SIZES.xs,
     fontWeight: FONT_WEIGHTS.bold,
-    color: COLORS.slate[500],
+    color: COLORS.slate[400],
     textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: SPACING.md,
-    paddingHorizontal: SPACING.sm,
+    letterSpacing: 0.5,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.xs,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.slate[100],
+    marginTop: SPACING.xs,
   },
-  settingItem: {
+  permissionRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.slate[50],
   },
-  iconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    justifyContent: 'center',
+  row: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginRight: SPACING.md,
+    justifyContent: 'space-between',
+    paddingVertical: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.slate[50],
   },
-  textContainer: {
-    flex: 1,
-    marginRight: SPACING.md,
+  rowLast: {
+    paddingBottom: SPACING.md,
   },
-  settingTitle: {
+  rowTitle: {
     fontSize: FONT_SIZES.md,
     fontWeight: FONT_WEIGHTS.semibold,
     color: COLORS.text,
-    marginBottom: 2,
   },
-  settingDescription: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    lineHeight: 16,
-  },
-  infoBox: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.slate[100],
-    padding: SPACING.md,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  infoText: {
-    flex: 1,
-    marginLeft: SPACING.sm,
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.slate[600],
-  },
-  testSection: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FEF3C7',
-    borderWidth: 1,
-  },
-  testDescription: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.slate[600],
-    marginBottom: SPACING.md,
-    lineHeight: 20,
-    paddingHorizontal: SPACING.sm,
-  },
-  testButton: {
-    backgroundColor: COLORS.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: SPACING.md,
-    borderRadius: 12,
-    marginTop: SPACING.sm,
-  },
-  testButtonDisabled: {
-    opacity: 0.7,
-  },
-  testButtonText: {
-    color: COLORS.white,
-    fontWeight: FONT_WEIGHTS.bold,
-    fontSize: FONT_SIZES.md,
-  },
-  permissionBox: {
-    paddingHorizontal: SPACING.sm,
-  },
-  permissionInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    marginBottom: SPACING.sm,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginRight: SPACING.sm,
-    marginBottom: 4,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
-  },
-  statusText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: FONT_WEIGHTS.bold,
-    textTransform: 'uppercase',
-  },
-  permissionDescription: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    flex: 1,
-    minWidth: 200,
-  },
-  settingsLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: SPACING.sm,
-  },
-  settingsLinkText: {
+  linkText: {
     color: COLORS.primary,
     fontSize: FONT_SIZES.sm,
     fontWeight: FONT_WEIGHTS.semibold,
-    marginRight: 4,
-  }
+  },
 });

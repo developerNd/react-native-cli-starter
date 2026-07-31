@@ -7,9 +7,11 @@ export interface Meeting {
     end_time: string;
     location?: string;
     lead_id?: number | null;
-    status: 'scheduled' | 'cancelled' | 'completed';
+    // Backend values (see bookings table): 'confirmed', 'cancelled', 'rescheduled', etc.
+    status: string;
     created_at: string;
     updated_at: string;
+    meeting_link?: string;
     lead?: {
         id: number;
         name: string;
@@ -23,6 +25,15 @@ export interface Meeting {
         question: string;
         answer: string;
     }>;
+    user_id?: number | null;
+    assigned_to?: {
+        id: number;
+        name: string;
+        email: string;
+    } | null;
+    // Booking-level fields, distinct from the lead's own notes.
+    notes?: string | null;
+    outcome?: string | null;
 }
 
 

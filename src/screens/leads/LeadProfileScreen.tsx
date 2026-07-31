@@ -18,9 +18,10 @@ import { PaymentsModal } from '../../components/PaymentsModal';
 import { COLORS } from '../../constants/theme';
 
 import { getLead, updateLead, createPayment, Lead } from '../../lib/api';
+import { toCallablePhone } from '../../lib/phone';
 import { DealValueModal } from '../../components/DealValueModal';
 
-export default function LeadProfileScreen() {
+export default function LeadProfileScreen(props: any) {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
     const { id } = route.params || {};
@@ -123,7 +124,7 @@ export default function LeadProfileScreen() {
             Alert.alert('Error', 'No phone number available');
             return;
         }
-        Linking.openURL(`tel:${phone}`);
+        Linking.openURL(`tel:${toCallablePhone(phone)}`);
     };
 
     const handleWhatsApp = (phone: string) => {
@@ -141,6 +142,27 @@ export default function LeadProfileScreen() {
             return;
         }
         Linking.openURL(`mailto:${email}`);
+    };
+
+    const formatLeadDate = (dateString: string | undefined) => {
+        if (!dateString) return 'N/A';
+        // Parse as UTC but display as LOCAL to match the leads dashboard
+        const iso = dateString.replace(' ', 'T');
+        const date = new Date(iso.includes('Z') ? iso : iso + 'Z');
+
+        const day = date.getDate();
+        const month = date.toLocaleString('en-US', { month: 'short' }).toLowerCase();
+        const year = date.getFullYear();
+        
+        let hours = date.getHours();
+        const minutes = date.getMinutes();
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12;
+        hours = hours ? hours : 12; // the hour '0' should be '12'
+        const strMinutes = minutes < 10 ? '0' + minutes : minutes;
+        const timeStr = `${hours}:${strMinutes} ${ampm}`;
+
+        return `${day} ${month} ${year}, ${timeStr}`;
     };
 
     if (loading) {
@@ -207,6 +229,18 @@ export default function LeadProfileScreen() {
                                 <Text style={styles.sourceBadgeText}>ORGANIC</Text>
                             </View>
                         </View>
+
+                        <View style={styles.divider} />
+
+                        <View style={styles.infoItem}>
+                            <View style={styles.infoIconBox}>
+                                <MaterialIcons name="event" size={20} color={COLORS.primary} />
+                            </View>
+                            <View style={styles.infoTextContainer}>
+                                <Text style={styles.infoLabel}>Date Created</Text>
+                                <Text style={styles.infoVal}>{formatLeadDate(lead.created_at)}</Text>
+                            </View>
+                        </View>
                     </View>
                 </View>
 
@@ -219,7 +253,7 @@ export default function LeadProfileScreen() {
                             </TouchableOpacity>
                         </View>
 
-                        <View style={[styles.infoCard, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', padding: 16 }]}>
+                        <View style={[styles.infoCard, { paddingVertical: 16, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border }]}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
                                 <View>
                                     <Text style={{ fontSize: 11, color: '#166534', fontWeight: 'bold', marginBottom: 2 }}>DEAL VALUE</Text>
@@ -270,7 +304,7 @@ export default function LeadProfileScreen() {
                 ) : (
                     <View style={styles.section}>
                         <TouchableOpacity
-                            style={[styles.infoCard, { borderStyle: 'dashed', backgroundColor: 'transparent', padding: 20 }]}
+                            style={[styles.infoCard, { paddingVertical: 20, borderWidth: 1, borderColor: COLORS.border, borderStyle: 'dashed', borderRadius: 12, alignItems: 'center' }]}
                             onPress={() => setDealValueVisible(true)}
                         >
                             <View style={[styles.infoItem, { justifyContent: 'center' }]}>
@@ -340,25 +374,24 @@ export default function LeadProfileScreen() {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 {/* Profile Header */}
                 <View style={styles.header}>
-                    <View style={styles.avatarContainer}>
-                        <View style={[styles.avatar, { backgroundColor: lead.color || COLORS.primary, justifyContent: 'center', alignItems: 'center' }]}>
-                            <Text style={{ fontSize: 32, fontWeight: '800', color: 'white' }}>
-                                {lead.initials || lead.name.substring(0, 2).toUpperCase()}
-                            </Text>
-                        </View>
-                        <View style={styles.onlineBadge} />
-                    </View>
                     <View style={styles.headerInfo}>
                         <Text style={styles.name}>{lead.name}</Text>
-                        <Text style={styles.role}>{lead.title || lead.company || 'No Title'}</Text>
+                        <View style={styles.subInfoRow}>
+                            <MaterialIcons name="work" size={14} color={COLORS.muted} />
+                            <Text style={styles.role}>{lead.profession || 'Professional'}</Text>
+                            <View style={styles.dotSeparator} />
+                            <MaterialIcons name="location-city" size={14} color={COLORS.muted} />
+                            <Text style={styles.role}>{lead.city || 'Location N/A'}</Text>
+                        </View>
 
-                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
                             {/* Temperature Badge */}
                             <View style={[styles.statusBadge, {
                                 backgroundColor: getTemperatureStyle(lead.status || 'Warm').bg,
                                 borderColor: getTemperatureStyle(lead.status || 'Warm').border,
                                 marginTop: 0
                             }]}>
+                                <View style={[styles.statusDot, { backgroundColor: getTemperatureStyle(lead.status || 'Warm').text }]} />
                                 <Text style={[styles.statusText, {
                                     color: getTemperatureStyle(lead.status || 'Warm').text
                                 }]}>
@@ -385,53 +418,17 @@ export default function LeadProfileScreen() {
                 {/* Action Grid */}
                 <View style={styles.actionGrid}>
                     {[
-                        {
-                            icon: 'phone',
-                            family: 'MaterialIcons',
-                            label: 'Call',
-                            color: COLORS.primary,
-                            bg: COLORS.primary,
-                            textColor: COLORS.white,
-                            onPress: () => handleCall(lead.phone)
-                        },
-                        {
-                            icon: 'whatsapp',
-                            family: 'FontAwesome',
-                            label: 'WhatsApp',
-                            color: '#25D366',
-                            bg: '#DCFCE7',
-                            textColor: '#166534',
-                            onPress: () => handleWhatsApp(lead.phone)
-                        },
-                        {
-                            icon: 'mail',
-                            family: 'MaterialIcons',
-                            label: 'Email',
-                            color: COLORS.primary,
-                            bg: COLORS.primaryLight,
-                            textColor: COLORS.primary,
-                            onPress: () => handleEmail(lead.email)
-                        },
-                        {
-                            icon: 'pending-actions',
-                            family: 'MaterialIcons',
-                            label: 'Notes',
-                            color: '#F97316',
-                            bg: '#FFEDD5',
-                            textColor: '#9A3412',
-                            onPress: () => setActiveTab('Notes')
-                        },
+                        { icon: 'phone', family: 'MaterialIcons', label: 'Call', color: COLORS.slate[700], bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => handleCall(lead.phone) },
+                        { icon: 'whatsapp', family: 'FontAwesome', label: 'WhatsApp', color: '#16a34a', bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => handleWhatsApp(lead.phone) },
+                        { icon: 'mail', family: 'MaterialIcons', label: 'Email', color: COLORS.slate[700], bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => handleEmail(lead.email) },
+                        { icon: 'pending-actions', family: 'MaterialIcons', label: 'Notes', color: COLORS.slate[700], bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => setActiveTab('Notes') },
                     ].map((action, i) => (
-                        <TouchableOpacity
-                            key={i}
-                            style={styles.actionItem}
-                            onPress={action.onPress}
-                        >
-                            <View style={[styles.actionIconBox, { backgroundColor: action.bg }]}>
+                        <TouchableOpacity key={i} style={styles.actionItem} onPress={action.onPress}>
+                            <View style={styles.actionIconBox}>
                                 {action.family === 'FontAwesome' ? (
-                                    <FontAwesome name={action.icon as any} size={24} color={i === 0 ? COLORS.white : action.textColor} />
+                                    <FontAwesome name={action.icon as any} size={22} color={action.color} />
                                 ) : (
-                                    <MaterialIcons name={action.icon as any} size={24} color={i === 0 ? COLORS.white : action.textColor} />
+                                    <MaterialIcons name={action.icon as any} size={24} color={action.color} />
                                 )}
                             </View>
                             <Text style={styles.actionLabel}>{action.label}</Text>
@@ -537,20 +534,31 @@ const styles = StyleSheet.create({
     },
     name: {
         fontSize: 24,
-        fontWeight: '800',
-        color: COLORS.text,
+        fontWeight: '700',
+        color: COLORS.slate[800],
         letterSpacing: -0.5,
     },
     role: {
-        fontSize: 16,
-        color: COLORS.textSecondary,
-        fontWeight: '500',
-        marginTop: 4,
+        fontSize: 13,
+        color: COLORS.muted,
+        fontWeight: '600',
+    },
+    subInfoRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 6,
+    },
+    dotSeparator: {
+        width: 3,
+        height: 3,
+        borderRadius: 1.5,
+        backgroundColor: '#CBD5E1',
+        marginHorizontal: 2,
     },
     statusBadge: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#EFF6FF',
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 20,
@@ -559,11 +567,10 @@ const styles = StyleSheet.create({
         marginTop: 12,
     },
     statusDot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-        backgroundColor: COLORS.primary,
-        marginRight: 8,
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        marginRight: 6,
     },
     statusText: {
         fontSize: 10,
@@ -581,13 +588,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     actionIconBox: {
-        width: 56,
-        height: 56,
-        borderRadius: 16,
+        width: 50,
+        height: 50,
+        borderRadius: 25,
         justifyContent: 'center',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: 'rgba(0,0,0,0.05)',
+        borderColor: COLORS.border,
+        backgroundColor: COLORS.white,
     },
     actionLabel: {
         fontSize: 12,
@@ -608,9 +616,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     activeTab: {
-        backgroundColor: 'rgba(79, 70, 229, 0.05)',
-        borderTopLeftRadius: 8,
-        borderTopRightRadius: 8,
+        backgroundColor: 'transparent',
     },
     tabText: {
         fontSize: 14,
@@ -644,11 +650,8 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
     },
     infoCard: {
-        backgroundColor: '#F8FAFC',
-        borderRadius: 16,
-        padding: 16,
-        borderWidth: 1,
-        borderColor: '#F1F5F9',
+        backgroundColor: COLORS.white,
+        paddingVertical: 8,
         gap: 16,
     },
     infoItem: {
@@ -657,14 +660,12 @@ const styles = StyleSheet.create({
         gap: 16,
     },
     infoIconBox: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        backgroundColor: COLORS.white,
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        backgroundColor: COLORS.slate[50],
         justifyContent: 'center',
         alignItems: 'center',
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
     },
     infoTextContainer: {
         flex: 1,
@@ -682,8 +683,8 @@ const styles = StyleSheet.create({
     },
     divider: {
         height: 1,
-        backgroundColor: '#E2E8F0',
-        marginLeft: 56,
+        backgroundColor: COLORS.border,
+        marginLeft: 52,
     },
     sourceBadge: {
         backgroundColor: '#DBEAFE',
@@ -755,12 +756,11 @@ const styles = StyleSheet.create({
         color: COLORS.primary,
     },
     noteCard: {
-        backgroundColor: '#F8FAFC',
-        borderRadius: 16,
-        padding: 16,
-        borderWidth: 1,
-        borderColor: '#F1F5F9',
-        marginBottom: 12,
+        backgroundColor: COLORS.white,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.border,
+        marginBottom: 8,
     },
     noteHeader: {
         flexDirection: 'row',

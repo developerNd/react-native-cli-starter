@@ -14,7 +14,7 @@ const MONTHLY_TARGET = 100000;
 
 type TimePeriod = 'Day' | 'Week' | 'Month' | 'Year';
 
-export default function AnalyticsScreen() {
+export default function AnalyticsScreen(props: any) {
     const { user } = useAuth();
     const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>('Month');
     const [loading, setLoading] = useState(true);

@@ -8,7 +8,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { COLORS } from '../../constants/theme';
 import { getNotifications, markNotificationsRead, markAllNotificationsRead, clearAllNotifications, BackendNotification } from '../../lib/api';
 
-export default function NotificationsScreen() {
+export default function NotificationsScreen(props: any) {
     const navigation = useNavigation<any>();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [loading, setLoading] = useState(true);

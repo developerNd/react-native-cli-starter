@@ -28,7 +28,7 @@ interface SearchResult {
     data: Lead | Meeting;
 }
 
-export default function SearchScreen() {
+export default function SearchScreen(props: any) {
     const navigation = useNavigation<any>();
     const [searchQuery, setSearchQuery] = useState('');
     const [filteredResults, setFilteredResults] = useState<SearchResult[]>([]);

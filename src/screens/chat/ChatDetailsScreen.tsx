@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/theme';
 
-export default function ChatDetailsScreen() {
+export default function ChatDetailsScreen(props: any) {
     const navigation = useNavigation<any>();
     const [message, setMessage] = useState('');
 

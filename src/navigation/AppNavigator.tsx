@@ -3,8 +3,12 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../contexts/AuthContext';
 import { navigationRef } from '../lib/navigationRef';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, View, StyleSheet } from 'react-native';
 import { COLORS } from '../constants/theme';
+import { SubscriptionGuard } from '../components/SubscriptionGuard';
+import { GlobalErrorModal } from '../components/GlobalErrorModal';
+import { PromotionModal } from '../components/PromotionModal';
+import { NotificationPermissionModal } from '../components/NotificationPermissionModal';
 
 // Import Navigators
 import MainTabNavigator from './MainTabNavigator';
@@ -12,28 +16,53 @@ import MainTabNavigator from './MainTabNavigator';
 // Import Screens
 import LoginScreen from '../screens/auth/login';
 import SignupScreen from '../screens/auth/signup';
+import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import AnalyticsScreen from '../screens/dashboard/AnalyticsScreen';
-import AIChatBotScreen from '../screens/chat/AIChatBotScreen';
-import LeadReportsScreen from '../screens/leads/LeadReportsScreen';
 import MeetingDetailsScreen from '../screens/meetings/MeetingDetailsScreen';
-import ChatBotBuilderScreen from '../screens/chat/ChatBotBuilderScreen';
+import MeetingHistoryScreen from '../screens/meetings/MeetingHistoryScreen';
 import LeadProfileScreen from '../screens/leads/LeadProfileScreen';
-import IntegrationsScreen from '../screens/settings/IntegrationsScreen';
 import NotificationsScreen from '../screens/dashboard/NotificationsScreen';
 import SearchScreen from '../screens/dashboard/SearchScreen';
 import MeetingsSearchScreen from '../screens/meetings/MeetingsSearchScreen';
+import EventTypesScreen from '../screens/meetings/EventTypesScreen';
+import EventTypeEditorScreen from '../screens/meetings/EventTypeEditorScreen';
 import ProfileScreen from '../screens/settings/ProfileScreen';
 import ChatDetailsScreen from '../screens/chat/ChatDetailsScreen';
 import NotificationSettingsScreen from '../screens/settings/NotificationSettingsScreen';
+import ComingSoonScreen from '../screens/common/ComingSoonScreen';
 
 const Stack = createNativeStackNavigator();
 
 export default function AppNavigator() {
     const { user, isLoading } = useAuth();
 
+    // Logic to fetch unread promotions on load - MUST be before conditional returns
+    React.useEffect(() => {
+        if (user && !isLoading) {
+            const fetchPromotions = async () => {
+                try {
+                    const { api } = require('../lib/api');
+                    const response = await api.get('/notifications');
+                    const notifications = response.data.data || [];
+                    const modalPromos = notifications.filter((n: any) => n.type === 'platform_modal' && !n.is_read);
+                    
+                    if (modalPromos.length > 0) {
+                        const promo = modalPromos[0];
+                        // Emit the promotion event to show the modal
+                        const { authEvents } = require('../lib/authEvents');
+                        authEvents.emitPromotion(promo);
+                    }
+                } catch (e) {
+                    console.error('[AppNavigator] Failed to fetch promotions:', e);
+                }
+            };
+            fetchPromotions();
+        }
+    }, [user, isLoading]);
+
     if (isLoading) {
         return (
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background }}>
+            <View style={styles.loadingContainer}>
                 <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
         );
@@ -47,47 +76,149 @@ export default function AppNavigator() {
                     <Stack.Group>
                         <Stack.Screen name="Login" component={LoginScreen} />
                         <Stack.Screen name="Signup" component={SignupScreen} />
+                        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
                     </Stack.Group>
                 ) : (
-                    /* Authenticated Group */
-                    <>
-                        <Stack.Screen name="Main" component={MainTabNavigator} />
+                    /* Authenticated Group Wrapped in SubscriptionGuard */
+                    <Stack.Group>
+                        <Stack.Screen name="Main">
+                            {(props) => (
+                                <SubscriptionGuard>
+                                    <MainTabNavigator {...props} />
+                                </SubscriptionGuard>
+                            )}
+                        </Stack.Screen>
 
                         {/* Leads Group */}
                         <Stack.Group>
-                            <Stack.Screen name="LeadProfile" component={LeadProfileScreen} />
-                            <Stack.Screen name="LeadReports" component={LeadReportsScreen} />
+                            <Stack.Screen name="LeadProfile">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <LeadProfileScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="LeadReports">
+                                {(props) => <ComingSoonScreen {...props} featureName="Lead Reports" />}
+                            </Stack.Screen>
                         </Stack.Group>
 
                         {/* Meetings Group */}
                         <Stack.Group>
-                            <Stack.Screen name="MeetingDetails" component={MeetingDetailsScreen} />
-                            <Stack.Screen name="MeetingsSearch" component={MeetingsSearchScreen} />
+                            <Stack.Screen name="MeetingDetails">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <MeetingDetailsScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="MeetingHistory">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <MeetingHistoryScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="MeetingsSearch">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <MeetingsSearchScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="EventTypes">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <EventTypesScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="EventTypeEditor">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <EventTypeEditorScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
                         </Stack.Group>
 
                         {/* Chat & AI Group */}
                         <Stack.Group>
-                            <Stack.Screen name="ChatDetails" component={ChatDetailsScreen} />
-                            <Stack.Screen name="Bot" component={AIChatBotScreen} />
-                            <Stack.Screen name="ChatBotBuilder" component={ChatBotBuilderScreen} />
+                            <Stack.Screen name="ChatDetails">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <ChatDetailsScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="Bot">
+                                {(props) => <ComingSoonScreen {...props} featureName="AI Chatbots" />}
+                            </Stack.Screen>
+                            <Stack.Screen name="ChatBotBuilder">
+                                {(props) => <ComingSoonScreen {...props} featureName="AI Chatbot Builder" />}
+                            </Stack.Screen>
                         </Stack.Group>
 
                         {/* Settings & Profile Group */}
                         <Stack.Group>
-                            <Stack.Screen name="Profile" component={ProfileScreen} />
-                            <Stack.Screen name="Integrations" component={IntegrationsScreen} />
-                            <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} />
+                            <Stack.Screen name="Profile">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <ProfileScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="Integrations">
+                                {(props) => <ComingSoonScreen {...props} featureName="Integrations" />}
+                            </Stack.Screen>
+                            <Stack.Screen name="NotificationSettings">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <NotificationSettingsScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
                         </Stack.Group>
 
                         {/* Common Utilities Group */}
                         <Stack.Group screenOptions={{ animation: 'fade_from_bottom' }}>
-                            <Stack.Screen name="Notifications" component={NotificationsScreen} />
-                            <Stack.Screen name="Search" component={SearchScreen} />
-                            <Stack.Screen name="Analytics" component={AnalyticsScreen} />
+                            <Stack.Screen name="Notifications">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <NotificationsScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="Search">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <SearchScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="Analytics">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <AnalyticsScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
                         </Stack.Group>
-                    </>
+                    </Stack.Group>
                 )}
             </Stack.Navigator>
+            <GlobalErrorModal />
+            <PromotionModal />
+            <NotificationPermissionModal />
         </NavigationContainer>
     );
 }
+
+const styles = StyleSheet.create({
+    loadingContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: COLORS.background,
+    },
+});

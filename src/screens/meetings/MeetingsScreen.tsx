@@ -12,10 +12,16 @@ import {
     ActivityIndicator,
     FlatList,
     RefreshControl,
+    Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/theme';
-import { getMeetings, Meeting } from '../../lib/api';
+import { getMeetings, deleteMeeting, rescheduleMeeting, assignMeetingHost, TeamMember, Meeting } from '../../lib/api';
+import { MeetingActionSheet } from '../../components/MeetingActionSheet';
+import { toCallablePhone } from '../../lib/phone';
+import { RescheduleModal } from '../../components/RescheduleModal';
+import { AppModal, AppModalType } from '../../components/AppModal';
+import { HostAssignModal } from '../../components/HostAssignModal';
 
 export default function MeetingsScreen() {
     const navigation = useNavigation<any>();
@@ -35,6 +41,13 @@ export default function MeetingsScreen() {
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
 
+    const [actionSheetMeeting, setActionSheetMeeting] = useState<Meeting | null>(null);
+    const [rescheduleTarget, setRescheduleTarget] = useState<Meeting | null>(null);
+    const [cancelTarget, setCancelTarget] = useState<Meeting | null>(null);
+    const [hostTarget, setHostTarget] = useState<Meeting | null>(null);
+    const [cancelling, setCancelling] = useState(false);
+    const [resultModal, setResultModal] = useState<{ type: AppModalType; title: string; message?: string } | null>(null);
+
     const fetchMeetings = async (pageNum: number = 1, append: boolean = false) => {
         try {
             if (pageNum === 1) {
@@ -43,26 +56,46 @@ export default function MeetingsScreen() {
                 setLoadingMore(true);
             }
 
-            const data: any = await getMeetings({ page: pageNum, per_page: 15 });
+            // Use type: 'all' to get both past and upcoming for the calendar
+            const response = await getMeetings({ 
+                page: pageNum,
+                type: 'all',
+                per_page: 60 // Load enough to cover current and surrounding dates
+            });
 
-            if (data && data.data) {
-                // Paginated response
-                if (append) {
-                    setMeetings(prev => [...prev, ...data.data]);
-                } else {
-                    setMeetings(data.data);
+            if (response) {
+                const data = response as any;
+                let newMeetings: Meeting[] = [];
+                let hasJoinedMore = false;
+
+                if (data.data && Array.isArray(data.data)) {
+                    // Paginated
+                    newMeetings = data.data;
+                    hasJoinedMore = data.current_page < data.last_page;
+                } else if (Array.isArray(response)) {
+                    // Array
+                    newMeetings = response;
+                    hasJoinedMore = false;
                 }
-                setHasMore(data.current_page < data.last_page);
-            } else if (Array.isArray(data)) {
-                // Non-paginated response
-                if (append) {
-                    setMeetings(prev => [...prev, ...data]);
-                } else {
-                    setMeetings(data);
-                }
-                setHasMore(false);
+
+                const rawMeetings = newMeetings;
+                const combinedMeetings = append ? [...meetings, ...rawMeetings] : rawMeetings;
+                
+                // Ensure uniqueness by ID
+                const uniqueMeetingsList = Array.from(new Map<number, Meeting>(combinedMeetings.map((m: Meeting) => [m.id, m])).values());
+
+                // Sort everything ASC (oldest to newest) for chronological calendar view
+                uniqueMeetingsList.sort((a, b) => safeParseDate(a.start_time).getTime() - safeParseDate(b.start_time).getTime());
+
+                setMeetings(uniqueMeetingsList);
+                setHasMore(hasJoinedMore);
             }
-        } catch (error) {
+        } catch (error: any) {
+            // Silently ignore subscription expiration errors as they are 
+            // handled at the navigation level by SubscriptionGuard
+            if (error?.response?.status === 402 || error?.response?.status === 403 || error?.message?.includes('subscription')) {
+                return;
+            }
             console.error('Failed to fetch meetings:', error);
         } finally {
             setLoading(false);
@@ -86,70 +119,212 @@ export default function MeetingsScreen() {
         }
     };
 
-    // Only fetch on initial mount, not on every focus
-    React.useEffect(() => {
-        setPage(1);
-        fetchMeetings(1, false);
-    }, []);
+    // Refetch every time this screen gains focus, so cancelling/rescheduling
+    // a meeting on the details screen is reflected here without a manual pull-to-refresh.
+    useFocusEffect(
+        React.useCallback(() => {
+            setPage(1);
+            fetchMeetings(1, false);
+        }, [])
+    );
+
+    const safeParseDate = (dateString: string) => {
+        if (!dateString) return new Date();
+        // Force UTC if Z is missing, regardless of T
+        if (!dateString.includes('Z')) {
+            // Some strings have a space, some have a T, ensure we have T and Z
+            const iso = dateString.replace(' ', 'T');
+            return new Date(iso + 'Z');
+        }
+        return new Date(dateString);
+    };
 
     // Helper to format time
     const formatTime = (dateString: string) => {
-        const date = new Date(dateString);
-        return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        const date = safeParseDate(dateString);
+        // Force UTC display to match dashboard
+        return date.toLocaleTimeString('en-US', { 
+            hour: 'numeric', 
+            minute: '2-digit', 
+            hour12: true, 
+            timeZone: 'UTC' 
+        });
+    };
+
+    // Helper to format date as "1 jan 2026"
+    const formatDateShort = (dateString: string) => {
+        const date = safeParseDate(dateString);
+        const day = date.getUTCDate();
+        const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toLowerCase();
+        const year = date.getUTCFullYear();
+        return `${day} ${month} ${year}`;
+    };
+
+    // Helper to get duration
+    const getDuration = (start: string, end: string) => {
+        const s = safeParseDate(start);
+        const e = safeParseDate(end);
+        const diff = e.getTime() - s.getTime();
+        const mins = Math.floor(diff / 60000);
+        return `${mins} min`;
+    };
+
+    const handleCall = (phone?: string) => {
+        if (!phone) return;
+        Linking.openURL(`tel:${toCallablePhone(phone)}`);
+    };
+
+    const handleWhatsApp = (phone?: string) => {
+        if (!phone) return;
+        const cleanPhone = phone.replace(/\D/g, '');
+        Linking.openURL(`whatsapp://send?phone=${cleanPhone}`);
+    };
+
+    const showResult = (type: AppModalType, title: string, message?: string) => {
+        setResultModal({ type, title, message });
+    };
+
+    const handleConfirmReschedule = async (date: string, time: string) => {
+        if (!rescheduleTarget) return;
+        try {
+            const start = safeParseDate(rescheduleTarget.start_time);
+            const end = safeParseDate(rescheduleTarget.end_time);
+            const durationMinutes = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60000));
+
+            const result = await rescheduleMeeting(rescheduleTarget.id, date, time, durationMinutes);
+            const updatedBooking = result?.booking;
+
+            setMeetings(prev => prev.map(m => m.id === rescheduleTarget.id ? {
+                ...m,
+                start_time: updatedBooking?.start_time || m.start_time,
+                end_time: updatedBooking?.end_time || m.end_time,
+                status: updatedBooking?.status || 'confirmed',
+            } : m));
+
+            setRescheduleTarget(null);
+            showResult('success', 'Success', 'Meeting rescheduled successfully.');
+        } catch (error: any) {
+            showResult('error', 'Error', error?.message || 'Failed to reschedule meeting');
+        }
+    };
+
+    const confirmCancelMeeting = async () => {
+        if (!cancelTarget) return;
+        try {
+            setCancelling(true);
+            const result = await deleteMeeting(cancelTarget.id);
+            setMeetings(prev => prev.map(m => m.id === cancelTarget.id ? {
+                ...m,
+                status: result?.booking?.status || 'cancelled',
+            } : m));
+            setCancelTarget(null);
+            showResult('success', 'Meeting Cancelled', 'This meeting has been marked as cancelled.');
+        } catch (error: any) {
+            setCancelTarget(null);
+            showResult('error', 'Error', error?.message || 'Failed to cancel meeting');
+        } finally {
+            setCancelling(false);
+        }
+    };
+
+    const handleAssignHost = async (member: TeamMember | null) => {
+        if (!hostTarget) return;
+        try {
+            const result = await assignMeetingHost(hostTarget.id, member?.id ?? null);
+            const updatedBooking = result?.booking;
+            setMeetings(prev => prev.map(m => m.id === hostTarget.id ? {
+                ...m,
+                user_id: updatedBooking?.user_id ?? member?.id ?? null,
+                assigned_to: member ? { id: member.id, name: member.name, email: member.email } : null,
+            } : m));
+            setHostTarget(null);
+            showResult('success', 'Success', member ? `Assigned to ${member.name}.` : 'Host unassigned.');
+        } catch (error: any) {
+            showResult('error', 'Error', error?.message || 'Failed to assign host');
+        }
+    };
+
+    // Applies the "All / Confirmed / Cancelled" status filter from the filter menu
+    const matchesStatusFilter = (m: Meeting) => {
+        if (activeFilter === 'Confirmed') return m.status !== 'cancelled';
+        if (activeFilter === 'Cancelled') return m.status === 'cancelled';
+        return true;
     };
 
     // Filter meetings for selected date (Calendar View)
     const getCalendarMeetings = () => {
         return meetings.filter(m => {
-            const mDate = new Date(m.start_time);
-            return mDate.getDate() === selectedDate &&
-                mDate.getMonth() === currentDate.getMonth() &&
-                mDate.getFullYear() === currentDate.getFullYear();
+            if (!matchesStatusFilter(m)) return false;
+            const mDate = safeParseDate(m.start_time);
+            // Use UTC dates to match dashboard and our formatting
+            return mDate.getUTCDate() === selectedDate &&
+                mDate.getUTCMonth() === currentDate.getMonth() &&
+                mDate.getUTCFullYear() === currentDate.getFullYear();
         });
     };
 
     const renderMeetingCard = (meeting: Meeting, index: number) => {
-        // cycling colors for demo
-        const colors = [styles.cardBlue, styles.cardOrange, styles.cardGreen, styles.cardPurple];
-        const bgColors = ['#DBEAFE', '#FFEDD5', '#DCFCE7', '#F3E8FF'];
-        const timeColors = [styles.timeTextBlue, styles.timeTextOrange, styles.timeTextGreen, styles.timeTextPurple];
-        const colorStyle = colors[meeting.id % colors.length];
-        const bgColor = bgColors[meeting.id % bgColors.length];
-        const timeColorStyle = timeColors[meeting.id % timeColors.length];
+        const accentColors = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B'];
+        const accentColor = accentColors[meeting.id % accentColors.length];
+        const isPast = new Date(meeting.end_time) < new Date();
+        const isCancelled = meeting.status === 'cancelled';
 
         return (
-            <View key={meeting.id} style={[styles.card, colorStyle]}>
+            <View style={[styles.cardDense, (isPast || isCancelled) && styles.pastCard]}>
+                <View style={[styles.cardAccent, { backgroundColor: accentColor }]} />
                 <TouchableOpacity
-                    style={styles.cardContent}
+                    style={styles.detailsContent}
                     onPress={() => navigation.navigate('MeetingDetails', { meeting })}
                 >
-                    <View style={styles.cardInfo}>
-                        <Text style={timeColorStyle}>
-                            {formatTime(meeting.start_time)} - {formatTime(meeting.end_time)}
-                        </Text>
-                        <Text style={styles.cardMainTitle}>{meeting.title}</Text>
-                        <View style={styles.metaRow}>
-                            <MaterialIcons name="business" size={16} color={COLORS.textSecondary} />
-                            <Text style={styles.metaText}>
-                                {meeting.lead ? `${meeting.lead.name}` : 'No Lead Assigned'}
+                    <View style={styles.cardHeaderRow}>
+                        <View style={styles.timeLabelContainer}>
+                            <Text style={[styles.timeLabelDense, { color: accentColor }]}>
+                                {formatTime(meeting.start_time)}
+                            </Text>
+                            <Text style={styles.durationText}>· {getDuration(meeting.start_time, meeting.end_time)}</Text>
+                        </View>
+                        {isCancelled && (
+                            <View style={styles.cancelledBadge}>
+                                <Text style={styles.cancelledBadgeText}>CANCELLED</Text>
+                            </View>
+                        )}
+                    </View>
+
+                    <Text style={styles.cardTitleDense} numberOfLines={1}>{meeting.title}</Text>
+
+                    <View style={styles.infoRowDense}>
+                        <View style={styles.infoItemDense}>
+                            <MaterialIcons name="person-outline" size={12} color={COLORS.slate[400]} />
+                            <Text style={styles.infoTextDense}>
+                                {meeting.lead ? meeting.lead.name : 'Guest'}
                             </Text>
                         </View>
-                    </View>
-                    {/* Avatar with Initials */}
-                    <View style={[styles.cardAvatar, { backgroundColor: bgColor }]}>
-                        <Text style={styles.avatarText}>
-                            {meeting.title.substring(0, 2).toUpperCase()}
-                        </Text>
+                        <View style={[styles.infoItemDense, { marginLeft: 10 }]}>
+                            <MaterialIcons name="place" size={12} color={COLORS.slate[400]} />
+                            <Text style={styles.infoTextDense}>{meeting.location || 'Remote'}</Text>
+                        </View>
                     </View>
                 </TouchableOpacity>
-                <View style={styles.cardActions}>
-                    <TouchableOpacity style={styles.primaryBtnBlue} onPress={() => Alert.alert('Joining meeting...')}>
-                        <MaterialIcons name="videocam" size={20} color={COLORS.white} />
-                        <Text style={styles.primaryBtnText}>Join Meeting</Text>
-                    </TouchableOpacity>
-                </View>
+
+                <TouchableOpacity
+                    style={styles.moreOptionsBtn}
+                    onPress={() => setActionSheetMeeting(meeting)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <MaterialIcons name="more-vert" size={20} color={COLORS.slate[400]} />
+                </TouchableOpacity>
             </View>
         );
+    };
+
+    const formatShortTime = (dateString: string) => {
+        const date = safeParseDate(dateString);
+        return date.toLocaleTimeString('en-US', { 
+            hour: 'numeric', 
+            minute: '2-digit', 
+            hour12: true,
+            timeZone: 'UTC'
+        });
     };
 
     const changeDate = (offset: number) => {
@@ -218,6 +393,14 @@ export default function MeetingsScreen() {
         setMonthMenuVisible(false);
     };
 
+    const upcomingMeetings = React.useMemo(() => {
+        // Show upcoming + meetings from last hour, filtered by the active status filter
+        return meetings.filter(m =>
+            matchesStatusFilter(m) &&
+            safeParseDate(m.start_time).getTime() >= new Date().getTime() - 3600000
+        );
+    }, [meetings, activeFilter]);
+
     return (
         <SafeAreaView style={styles.container}>
             {/* Header */}
@@ -230,6 +413,18 @@ export default function MeetingsScreen() {
                         <Text style={styles.headerTitle}>Meetings</Text>
                     </View>
                     <View style={styles.headerRight}>
+                        <TouchableOpacity
+                            style={styles.iconButton}
+                            onPress={() => navigation.navigate('EventTypes')}
+                        >
+                            <MaterialIcons name="event-note" size={24} color={COLORS.textSecondary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={styles.iconButton}
+                            onPress={() => navigation.navigate('MeetingHistory')}
+                        >
+                            <MaterialIcons name="history" size={24} color={COLORS.primary} />
+                        </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.iconButton}
                             onPress={() => navigation.navigate('MeetingsSearch')}
@@ -356,13 +551,14 @@ export default function MeetingsScreen() {
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.calendarStrip}
                     >
-                        {days.map((date, index) => {
+                        {days.map((date) => {
                             const dayNum = date.getDate();
                             const dayName = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][date.getDay()];
                             const isSelected = selectedDate === dayNum;
+                            const key = date.toISOString();
 
                             return (
-                                <View key={index} style={styles.dateColumn}>
+                                <View key={key} style={styles.dateColumn}>
                                     <Text style={styles.dayLabel}>{dayName}</Text>
                                     <TouchableOpacity
                                         onPress={() => setSelectedDate(dayNum)}
@@ -410,7 +606,7 @@ export default function MeetingsScreen() {
 
                         {filterVisible && (
                             <View style={styles.filterMenu}>
-                                {['All', 'Confirmed', 'Invitations'].map((f) => (
+                                {['All', 'Confirmed', 'Cancelled'].map((f) => (
                                     <TouchableOpacity
                                         key={f}
                                         style={styles.filterMenuItem}
@@ -429,7 +625,11 @@ export default function MeetingsScreen() {
 
                     {/* Render Dynamic Meetings */}
                     {getCalendarMeetings().length > 0 ? (
-                        getCalendarMeetings().map((m, i) => renderMeetingCard(m, i))
+                        getCalendarMeetings().map((m) => (
+                            <View key={m.id}>
+                                {renderMeetingCard(m, 0)}
+                            </View>
+                        ))
                     ) : (
                         <View style={{ padding: 20, alignItems: 'center' }}>
                             <Text style={{ color: COLORS.muted }}>No meetings for this date</Text>
@@ -438,16 +638,24 @@ export default function MeetingsScreen() {
                 </ScrollView>
             ) : (
                 <FlatList
-                    data={meetings}
+                    data={upcomingMeetings}
                     keyExtractor={(item) => item.id.toString()}
-                    renderItem={({ item, index }) => (
-                        <View style={{ marginBottom: 16 }}>
-                            <View style={styles.dayHeader}>
-                                <Text style={styles.dayTitle}>{new Date(item.start_time).toLocaleDateString()}</Text>
+                    renderItem={({ item, index }) => {
+                        const currentDay = formatDateShort(item.start_time);
+                        const previousDay = index > 0 ? formatDateShort(upcomingMeetings[index - 1].start_time) : null;
+                        const showHeader = currentDay !== previousDay;
+
+                        return (
+                            <View key={`${item.id}-${index}`} collapsable={false} style={{ marginBottom: 16 }}>
+                                {showHeader && (
+                                    <View style={styles.dayHeader}>
+                                        <Text style={styles.dayTitle}>{currentDay}</Text>
+                                    </View>
+                                )}
+                                {renderMeetingCard(item, index)}
                             </View>
-                            {renderMeetingCard(item, index)}
-                        </View>
-                    )}
+                        );
+                    }}
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
@@ -471,14 +679,62 @@ export default function MeetingsScreen() {
                             </View>
                         ) : null
                     }
+                    initialNumToRender={10}
+                    removeClippedSubviews={false}
                     contentContainerStyle={styles.listContainer}
                 />
             )}
 
-            {/* FAB */}
-            <TouchableOpacity style={styles.fab}>
-                <MaterialIcons name="add" size={32} color={COLORS.white} />
-            </TouchableOpacity>
+            <MeetingActionSheet
+                visible={!!actionSheetMeeting}
+                onClose={() => setActionSheetMeeting(null)}
+                title={actionSheetMeeting?.title}
+                isCancelled={actionSheetMeeting?.status === 'cancelled'}
+                isPast={!!actionSheetMeeting && safeParseDate(actionSheetMeeting.end_time) < new Date()}
+                hasPhone={!!actionSheetMeeting?.lead?.phone}
+                hasMeetingLink={!!actionSheetMeeting?.meeting_link}
+                onViewDetails={() => actionSheetMeeting && navigation.navigate('MeetingDetails', { meeting: actionSheetMeeting })}
+                onCall={() => handleCall(actionSheetMeeting?.lead?.phone)}
+                onWhatsApp={() => handleWhatsApp(actionSheetMeeting?.lead?.phone)}
+                onJoin={() => actionSheetMeeting?.meeting_link && Linking.openURL(actionSheetMeeting.meeting_link)}
+                onReschedule={() => setRescheduleTarget(actionSheetMeeting)}
+                onCancel={() => setCancelTarget(actionSheetMeeting)}
+                onReassignHost={() => setHostTarget(actionSheetMeeting)}
+            />
+
+            <RescheduleModal
+                visible={!!rescheduleTarget}
+                onClose={() => setRescheduleTarget(null)}
+                onConfirm={handleConfirmReschedule}
+            />
+
+            <HostAssignModal
+                visible={!!hostTarget}
+                currentHostId={hostTarget?.user_id}
+                onClose={() => setHostTarget(null)}
+                onSelect={handleAssignHost}
+            />
+
+            <AppModal
+                visible={!!cancelTarget}
+                type="confirm"
+                title="Cancel Meeting"
+                message="Are you sure you want to cancel this meeting? This cannot be undone."
+                confirmText="Cancel Meeting"
+                cancelText="Keep Meeting"
+                destructive
+                loading={cancelling}
+                onConfirm={confirmCancelMeeting}
+                onDismiss={() => setCancelTarget(null)}
+            />
+
+            <AppModal
+                visible={!!resultModal}
+                type={resultModal?.type || 'info'}
+                title={resultModal?.title || ''}
+                message={resultModal?.message}
+                onDismiss={() => setResultModal(null)}
+            />
         </SafeAreaView >
     );
 }
@@ -491,7 +747,7 @@ const styles = StyleSheet.create({
     header: {
         backgroundColor: COLORS.white,
         borderBottomWidth: 1,
-        borderBottomColor: '#F8FAFC',
+        borderBottomColor: COLORS.border,
     },
     headerTop: {
         flexDirection: 'row',
@@ -514,9 +770,9 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     headerTitle: {
-        fontSize: 22,
-        fontWeight: '800',
-        color: COLORS.text,
+        fontSize: 20,
+        fontWeight: '700',
+        color: COLORS.slate[800],
     },
     headerRight: {
         flexDirection: 'row',
@@ -542,7 +798,7 @@ const styles = StyleSheet.create({
     },
     tabSwitcher: {
         flexDirection: 'row',
-        backgroundColor: '#F1F5F9',
+        backgroundColor: COLORS.slate[100],
         borderRadius: 14,
         padding: 4,
     },
@@ -554,7 +810,7 @@ const styles = StyleSheet.create({
     },
     activeTab: {
         backgroundColor: COLORS.white,
-        shadowColor: '#000',
+        shadowColor: COLORS.slate[900],
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.05,
         shadowRadius: 4,
@@ -562,11 +818,11 @@ const styles = StyleSheet.create({
     },
     tabText: {
         fontSize: 13,
-        fontWeight: '700',
+        fontWeight: '600',
         color: COLORS.textSecondary,
     },
     activeTabText: {
-        color: COLORS.text,
+        color: COLORS.slate[800],
     },
     scrollContent: {
         paddingBottom: 100,
@@ -586,8 +842,8 @@ const styles = StyleSheet.create({
     },
     monthText: {
         fontSize: 20,
-        fontWeight: '800',
-        color: COLORS.text,
+        fontWeight: '700',
+        color: COLORS.slate[800],
     },
     arrowGroup: {
         flexDirection: 'row',
@@ -597,7 +853,7 @@ const styles = StyleSheet.create({
     todayBtn: {
         paddingHorizontal: 12,
         paddingVertical: 6,
-        backgroundColor: '#F1F5F9',
+        backgroundColor: COLORS.slate[100],
         borderRadius: 8,
         marginRight: 4,
     },
@@ -950,16 +1206,20 @@ const styles = StyleSheet.create({
     },
     dayHeader: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        marginBottom: 16,
+        marginBottom: 12,
+        marginTop: 8,
     },
     dayTitle: {
-        fontSize: 14,
-        fontWeight: '900',
-        color: COLORS.text,
-        letterSpacing: 0.5,
+        fontSize: 12,
+        fontWeight: '800',
+        color: COLORS.primary,
+        backgroundColor: COLORS.slate[100],
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 8,
+        overflow: 'hidden',
     },
     daySubtitle: {
         fontSize: 11,
@@ -1018,22 +1278,6 @@ const styles = StyleSheet.create({
         marginTop: 2,
         lineHeight: 16,
     },
-    fab: {
-        position: 'absolute',
-        bottom: 30,
-        right: 20,
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: COLORS.primary,
-        justifyContent: 'center',
-        alignItems: 'center',
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.3,
-        shadowRadius: 15,
-
-    },
     monthDropdown: {
         position: 'absolute',
         top: 60,
@@ -1043,13 +1287,12 @@ const styles = StyleSheet.create({
         padding: 8,
         width: 160,
         zIndex: 1000,
-        shadowColor: '#000',
+        shadowColor: COLORS.slate[900],
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
-
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: COLORS.border,
     },
     dropdownItem: {
         paddingVertical: 12,
@@ -1058,7 +1301,7 @@ const styles = StyleSheet.create({
     },
     dropdownText: {
         fontSize: 14,
-        color: COLORS.text,
+        color: COLORS.slate[700],
         fontWeight: '500',
     },
     sectionTitleRow: {
@@ -1075,13 +1318,12 @@ const styles = StyleSheet.create({
         padding: 8,
         width: 180,
         zIndex: 1000,
-        shadowColor: '#000',
+        shadowColor: COLORS.slate[900],
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
-
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: COLORS.border,
     },
     filterMenuItem: {
         flexDirection: 'row',
@@ -1093,7 +1335,7 @@ const styles = StyleSheet.create({
     },
     filterMenuText: {
         fontSize: 14,
-        color: COLORS.text,
+        color: COLORS.slate[700],
         fontWeight: '600',
     },
     fullDateContainer: {
@@ -1104,20 +1346,113 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     fullDateText: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: COLORS.text,
+        fontSize: 15,
+        fontWeight: '600',
+        color: COLORS.slate[700],
     },
-    cardAvatar: {
-        width: 48,
-        height: 48,
-        borderRadius: 24,
+    cardDense: {
+        flexDirection: 'row',
+        alignItems: 'stretch',
+        marginHorizontal: 16,
+        borderRadius: 14,
+        marginBottom: 8,
+        backgroundColor: COLORS.white,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        overflow: 'hidden',
+    },
+    cardAccent: {
+        width: 4,
+    },
+    moreOptionsBtn: {
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+    },
+    timeLabelDense: {
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    cardTitleDense: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: COLORS.slate[800],
+        marginBottom: 2,
+    },
+    infoRowDense: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    infoItemDense: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+    },
+    infoTextDense: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: COLORS.textSecondary,
+    },
+    miniHistoryBtn: {
+        width: 28,
+        height: 28,
+        borderRadius: 8,
+        backgroundColor: COLORS.slate[100],
         justifyContent: 'center',
         alignItems: 'center',
     },
-    avatarText: {
-        fontSize: 18,
+    historyBtnActive: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6,
+        backgroundColor: COLORS.primaryLight,
+    },
+    historyBtnText: {
+        fontSize: 10,
         fontWeight: '700',
-        color: COLORS.white,
+        color: COLORS.primary,
+    },
+    durationText: {
+        fontSize: 10,
+        color: COLORS.muted,
+        fontWeight: '600',
+        marginLeft: 4,
+    },
+    timeLabelContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    detailsContent: {
+        flex: 1,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+    },
+    cardHeaderRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 8,
+    },
+    pastCard: {
+        opacity: 0.75,
+        borderColor: COLORS.border,
+        backgroundColor: COLORS.slate[50],
+    },
+    cancelledBadge: {
+        backgroundColor: COLORS.dangerLight,
+        borderRadius: 6,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        marginLeft: 6,
+    },
+    cancelledBadgeText: {
+        fontSize: 9,
+        fontWeight: '800',
+        color: COLORS.danger,
+        letterSpacing: 0.5,
     },
 });
