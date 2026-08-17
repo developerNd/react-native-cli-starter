@@ -138,7 +138,7 @@ export default function MeetingsSearchScreen(props: any) {
     const getTypeColor = (type: string) => {
         switch (type) {
             case 'today': return COLORS.coral;
-            case 'upcoming': return COLORS.primary;
+            case 'upcoming': return COLORS.brand;
             case 'past': return COLORS.slate[400];
             default: return COLORS.slate[400];
         }
@@ -320,7 +320,7 @@ export default function MeetingsSearchScreen(props: any) {
         if (loading) {
             return (
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color={COLORS.primary} />
+                    <ActivityIndicator size="large" color={COLORS.brand} />
                 </View>
             );
         }
@@ -371,7 +371,7 @@ export default function MeetingsSearchScreen(props: any) {
             {/* Enhanced Search Input */}
             <View style={styles.searchContainer}>
                 <View style={styles.searchInputWrapper}>
-                    <MaterialIcons name="search" size={20} color={COLORS.primary} />
+                    <MaterialIcons name="search" size={20} color={COLORS.brand} />
                     <TextInput
                         style={styles.searchInput}
                         placeholder="Search meetings, location, description..."
@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
         paddingVertical: SPACING.sm,
         gap: SPACING.sm,
         borderWidth: 2,
-        borderColor: COLORS.primary,
+        borderColor: COLORS.brand,
     },
     searchInput: {
         flex: 1,
@@ -540,7 +540,7 @@ const styles = StyleSheet.create({
     resultTime: {
         fontSize: FONT_SIZES.sm,
         fontWeight: FONT_WEIGHTS.medium,
-        color: COLORS.primary,
+        color: COLORS.brand,
     },
     resultSubtitle: {
         fontSize: FONT_SIZES.sm,
@@ -565,7 +565,7 @@ const styles = StyleSheet.create({
     clearText: {
         fontSize: FONT_SIZES.sm,
         fontWeight: FONT_WEIGHTS.medium,
-        color: COLORS.primary,
+        color: COLORS.brand,
     },
     recentItem: {
         flexDirection: 'row',

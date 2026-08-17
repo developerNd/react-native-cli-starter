@@ -1,4 +1,4 @@
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import React, { useState } from 'react';
 import {
@@ -13,65 +13,162 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS } from '../../constants/theme';
+import LinearGradient from 'react-native-linear-gradient';
 import { useAuth } from '../../contexts/AuthContext';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { COLORS } from '../../constants/theme';
+import { AppModal } from '../../components/AppModal';
 
 export default function SettingsScreen() {
     const navigation = useNavigation<any>();
-    const { user, logout } = useAuth();
+    const { user, logout, forgotPassword } = useAuth();
     const [autoExport, setAutoExport] = useState(true);
     const [search, setSearch] = useState('');
     const [searchFocused, setSearchFocused] = useState(false);
 
+    const [modalConfig, setModalConfig] = useState<{
+        visible: boolean;
+        type: 'confirm' | 'success' | 'error' | 'info';
+        title: string;
+        message?: string;
+        confirmText?: string;
+        destructive?: boolean;
+        onConfirm?: () => void;
+    }>({
+        visible: false,
+        type: 'info',
+        title: '',
+    });
+
     const handleLogout = () => {
-        Alert.alert(
-            'Logout',
-            'Are you sure you want to logout?',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Logout',
-                    style: 'destructive',
-                    onPress: async () => {
-                        await logout();
-                        // AppNavigator will handle redirection
-                    },
-                },
-            ]
+        setModalConfig({
+            visible: true,
+            type: 'confirm',
+            title: 'Logout',
+            message: 'Are you sure you want to logout?',
+            confirmText: 'Logout',
+            destructive: true,
+            onConfirm: async () => {
+                setModalConfig(prev => ({ ...prev, visible: false }));
+                await logout();
+            }
+        });
+    };
+
+    const handleChangePassword = () => {
+        setModalConfig({
+            visible: true,
+            type: 'confirm',
+            title: 'Change Password',
+            message: `Send a password reset link to ${user?.email}?`,
+            confirmText: 'Send Link',
+            destructive: false,
+            onConfirm: async () => {
+                setModalConfig(prev => ({ ...prev, visible: false }));
+                try {
+                    if (user?.email) {
+                        await forgotPassword(user.email);
+                        setTimeout(() => {
+                            setModalConfig({
+                                visible: true,
+                                type: 'success',
+                                title: 'Success',
+                                message: 'A password reset link has been sent to your email.'
+                            });
+                        }, 500);
+                    }
+                } catch (error: any) {
+                    setTimeout(() => {
+                        setModalConfig({
+                            visible: true,
+                            type: 'error',
+                            title: 'Error',
+                            message: error.message || 'Failed to send reset link.'
+                        });
+                    }, 500);
+                }
+            }
+        });
+    };
+
+    const renderSettingItem = (
+        icon: string,
+        title: string,
+        subtitle?: string,
+        onPress?: () => void,
+        rightElement?: React.ReactNode,
+        isDestructive?: boolean,
+        isLast?: boolean
+    ) => {
+        const iconColor = isDestructive ? '#ba1a1a' : COLORS.brand;
+        const iconBg = isDestructive ? 'rgba(186, 26, 26, 0.08)' : COLORS.brandOverlay;
+
+        return (
+            <React.Fragment>
+                <TouchableOpacity
+                    style={styles.settingItem}
+                    onPress={onPress}
+                    disabled={!onPress}
+                    activeOpacity={0.7}
+                >
+                    <View style={styles.settingLeft}>
+                        <View style={[styles.iconBox, { backgroundColor: iconBg }]}>
+                            <MaterialCommunityIcons name={icon} size={20} color={iconColor} />
+                        </View>
+                        <View style={styles.settingTextContainer}>
+                            <Text style={[styles.settingTitle, isDestructive && { color: '#ba1a1a' }]}>{title}</Text>
+                            {subtitle && <Text style={styles.settingSubtitle}>{subtitle}</Text>}
+                        </View>
+                    </View>
+                    {rightElement ? (
+                        rightElement
+                    ) : (
+                        onPress && <MaterialCommunityIcons name="chevron-right" size={24} color="#c5c6d0" />
+                    )}
+                </TouchableOpacity>
+                {!isLast && <View style={styles.divider} />}
+            </React.Fragment>
         );
     };
 
     return (
-        <SafeAreaView style={styles.container}>
-            <Text style={styles.title}>Settings</Text>
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+            <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+            <View style={styles.header}>
+                <Text style={styles.title}>Settings</Text>
+            </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 {/* Search Bar */}
                 <View style={[styles.searchContainer, searchFocused && styles.searchContainerFocused]}>
-                    <MaterialIcons
-                        name="search"
+                    <MaterialCommunityIcons
+                        name="magnify"
                         size={20}
-                        color={searchFocused ? COLORS.primary : "#94A3B8"}
+                        color={searchFocused ? COLORS.brand : '#74777f'}
                     />
                     <TextInput
                         style={styles.searchInput}
                         placeholder="Search settings..."
-                        placeholderTextColor="#94A3B8"
+                        placeholderTextColor="#74777f"
                         value={search}
                         onChangeText={setSearch}
                         onFocus={() => setSearchFocused(true)}
                         onBlur={() => setSearchFocused(false)}
-                        selectionColor={COLORS.primary}
-                        cursorColor={COLORS.primary}
+                        selectionColor={COLORS.brand}
+                        cursorColor={COLORS.brand}
                     />
                 </View>
 
                 {/* Profile Card */}
-                <View style={styles.profileCard}>
+                <TouchableOpacity 
+                    style={styles.profileCard} 
+                    onPress={() => navigation.navigate('Profile')}
+                    activeOpacity={0.8}
+                >
                     <View style={styles.profileLeft}>
                         <View style={styles.avatarContainer}>
                             <Image
-                                source={{ uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'U')}&background=1A237E&color=fff` }}
+                                source={{ uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'U')}&background=f93822&color=fff` }}
                                 style={styles.avatar}
                             />
                             <View style={styles.onlineDot} />
@@ -81,238 +178,198 @@ export default function SettingsScreen() {
                             <Text style={styles.profileRole}>{user?.role || 'Member'}</Text>
                         </View>
                     </View>
-                    <TouchableOpacity style={styles.editButton} onPress={() => navigation.navigate('Profile')}>
+                    <View style={styles.editButton}>
                         <Text style={styles.editButtonText}>Edit</Text>
-                    </TouchableOpacity>
-                </View>
+                    </View>
+                </TouchableOpacity>
 
                 {/* Features Section */}
                 <Text style={styles.sectionLabel}>FEATURES</Text>
-                <View style={styles.settingsCard}>
-                    <TouchableOpacity
-                        style={styles.settingItem}
-                        onPress={() => navigation.navigate('Analytics')}
-                    >
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#14B8A6' }]}>
-                                <MaterialIcons name="bar-chart" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Analytics</Text>
-                                <Text style={styles.settingSubtitle}>Deep dive into your performance</Text>
-                            </View>
-                        </View>
-                        <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
-                    </TouchableOpacity>
-
-                    <View style={styles.divider} />
-
-                    <TouchableOpacity
-                        style={styles.settingItem}
-                        onPress={() => navigation.navigate('Bot')}
-                    >
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#8B5CF6' }]}>
-                                <MaterialIcons name="smart-toy" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>AI Assistant</Text>
-                                <Text style={styles.settingSubtitle}>Your virtual lead generation bot</Text>
-                            </View>
-                        </View>
-                        <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
-                    </TouchableOpacity>
-
-                    <View style={styles.divider} />
-
-                    <TouchableOpacity
-                        style={styles.settingItem}
-                        onPress={() => navigation.navigate('NotificationSettings')}
-                    >
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#F43F5E' }]}>
-                                <MaterialIcons name="notifications-active" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Notification Settings</Text>
-                                <Text style={styles.settingSubtitle}>Custom alerts & delivery preferences</Text>
-                            </View>
-                        </View>
-                        <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
-                    </TouchableOpacity>
+                <View style={styles.settingsGroup}>
+                    {renderSettingItem(
+                        'chart-bar',
+                        'Analytics',
+                        'Deep dive into your performance',
+                        () => navigation.navigate('Analytics')
+                    )}
+                    {renderSettingItem(
+                        'robot-outline',
+                        'AI Assistant',
+                        'Your virtual lead generation bot',
+                        () => navigation.navigate('Bot')
+                    )}
+                    {renderSettingItem(
+                        'bell-outline',
+                        'Notification Settings',
+                        'Custom alerts & delivery preferences',
+                        () => navigation.navigate('NotificationSettings'),
+                        undefined,
+                        false,
+                        true
+                    )}
                 </View>
 
                 {/* Account Security Section */}
                 <Text style={styles.sectionLabel}>ACCOUNT SECURITY</Text>
-                <View style={styles.settingsCard}>
-                    <TouchableOpacity style={styles.settingItem}>
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#3B82F6' }]}>
-                                <MaterialIcons name="lock" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Change Password</Text>
-                                <Text style={styles.settingSubtitle}>Update your security credentials</Text>
-                            </View>
-                        </View>
-                        <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
-                    </TouchableOpacity>
-
-                    <View style={styles.divider} />
-
-                    <TouchableOpacity style={styles.settingItem}>
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#F59E0B' }]}>
-                                <MaterialIcons name="workspace-premium" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Account Tier</Text>
-                                <Text style={styles.settingSubtitle}>Standard Access</Text>
-                            </View>
-                        </View>
-                        <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
-                    </TouchableOpacity>
+                <View style={styles.settingsGroup}>
+                    {renderSettingItem(
+                        'lock-outline',
+                        'Change Password',
+                        'Update your security credentials',
+                        handleChangePassword
+                    )}
+                    {renderSettingItem(
+                        'shield-star-outline',
+                        'Account Tier',
+                        'Standard Access',
+                        () => {},
+                        undefined,
+                        false,
+                        true
+                    )}
                 </View>
 
                 {/* Analytics Preferences Section */}
-                <Text style={styles.sectionLabel}>ANALYTICS PREFERENCES</Text>
-                <View style={styles.settingsCard}>
-                    <TouchableOpacity style={styles.settingItem}>
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#A855F7' }]}>
-                                <MaterialIcons name="show-chart" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Default Timeframe</Text>
-                            </View>
-                        </View>
+                <Text style={styles.sectionLabel}>PREFERENCES</Text>
+                <View style={styles.settingsGroup}>
+                    {renderSettingItem(
+                        'calendar-month-outline',
+                        'Default Timeframe',
+                        undefined,
+                        () => {},
                         <View style={styles.dropdownValue}>
                             <Text style={styles.dropdownText}>Monthly</Text>
-                            <MaterialIcons name="arrow-drop-down" size={20} color="#64748B" />
+                            <MaterialCommunityIcons name="chevron-down" size={20} color="#74777f" />
                         </View>
-                    </TouchableOpacity>
-
-                    <View style={styles.divider} />
-
-                    <TouchableOpacity style={styles.settingItem}>
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#10B981' }]}>
-                                <MaterialIcons name="attach-money" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Currency Display</Text>
-                            </View>
-                        </View>
+                    )}
+                    {renderSettingItem(
+                        'currency-usd',
+                        'Currency Display',
+                        undefined,
+                        () => {},
                         <View style={styles.dropdownValue}>
                             <Text style={styles.dropdownText}>USD ($)</Text>
-                            <MaterialIcons name="arrow-drop-down" size={20} color="#64748B" />
+                            <MaterialCommunityIcons name="chevron-down" size={20} color="#74777f" />
                         </View>
-                    </TouchableOpacity>
-
-                    <View style={styles.divider} />
-
-                    <View style={styles.settingItem}>
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#6366F1' }]}>
-                                <MaterialIcons name="file-download" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Auto-Export Reports</Text>
-                            </View>
-                        </View>
+                    )}
+                    {renderSettingItem(
+                        'file-download-outline',
+                        'Auto-Export Reports',
+                        undefined,
+                        () => setAutoExport(!autoExport),
                         <Switch
                             value={autoExport}
                             onValueChange={setAutoExport}
-                            trackColor={{ false: '#E2E8F0', true: '#86EFAC' }}
-                            thumbColor={autoExport ? '#10B981' : '#CBD5E1'}
-                        />
-                    </View>
+                            trackColor={{ false: '#e1e2e4', true: COLORS.brandOverlay }}
+                            thumbColor={autoExport ? COLORS.brand : '#74777f'}
+                        />,
+                        false,
+                        true
+                    )}
                 </View>
 
                 {/* Integrations Section */}
                 <Text style={styles.sectionLabel}>INTEGRATIONS</Text>
-                <View style={styles.settingsCard}>
-                    <TouchableOpacity
-                        style={styles.settingItem}
-                        onPress={() => navigation.navigate('Integrations')}
-                    >
-                        <View style={styles.settingLeft}>
-                            <View style={[styles.iconBox, { backgroundColor: '#6366F1' }]}>
-                                <MaterialIcons name="extension" size={20} color="white" />
-                            </View>
-                            <View>
-                                <Text style={styles.settingTitle}>Integrations</Text>
-                                <Text style={styles.settingSubtitle}>Manage connected apps & services</Text>
-                            </View>
-                        </View>
-                        <MaterialIcons name="chevron-right" size={24} color="#CBD5E1" />
-                    </TouchableOpacity>
+                <View style={styles.settingsGroup}>
+                    {renderSettingItem(
+                        'puzzle-outline',
+                        'Integrations',
+                        'Manage connected apps & services',
+                        () => navigation.navigate('Integrations'),
+                        undefined,
+                        false,
+                        true
+                    )}
                 </View>
 
                 {/* Logout Button */}
-                <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-                    <MaterialIcons name="logout" size={20} color="#EF4444" />
-                    <Text style={styles.logoutText}>Logout</Text>
-                </TouchableOpacity>
+                <View style={styles.settingsGroup}>
+                    {renderSettingItem(
+                        'logout',
+                        'Logout',
+                        undefined,
+                        handleLogout,
+                        undefined,
+                        true,
+                        true
+                    )}
+                </View>
 
                 <Text style={styles.versionText}>APP VERSION 4.12.0 • BUILD 8821</Text>
-                <View style={{ height: 100 }} />
+                <View style={{ height: 40 }} />
             </ScrollView>
-        </SafeAreaView>
+            </SafeAreaView>
+
+            <AppModal
+                visible={modalConfig.visible}
+                type={modalConfig.type}
+                title={modalConfig.title}
+                message={modalConfig.message}
+                confirmText={modalConfig.confirmText}
+                destructive={modalConfig.destructive}
+                onConfirm={modalConfig.onConfirm}
+                onDismiss={() => setModalConfig(prev => ({ ...prev, visible: false }))}
+            />
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.white,
+    },
+    header: {
+        paddingHorizontal: 24,
+        paddingTop: 16,
+        paddingBottom: 8,
     },
     title: {
         fontSize: 32,
         fontWeight: '700',
-        color: COLORS.slate[800],
-        paddingHorizontal: 20,
-        marginBottom: 20,
-        marginTop: 20,
+        color: '#191c1e',
+        letterSpacing: -0.5,
     },
     scrollContent: {
         paddingHorizontal: 20,
+        paddingTop: 16,
     },
     searchContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.white,
-        borderRadius: 8,
+        backgroundColor: '#ffffff',
+        borderRadius: 12, // slightly smaller radius for smaller height
         paddingHorizontal: 16,
-        paddingVertical: 8,
+        paddingVertical: 8, // reduced from 12
         marginBottom: 24,
-        gap: 8,
+        gap: 12,
         borderWidth: 1,
-        borderColor: COLORS.border,
+        borderColor: '#e1e2e4',
     },
     searchContainerFocused: {
-        borderColor: COLORS.primary,
-        backgroundColor: 'white',
+        borderColor: COLORS.brand,
+        backgroundColor: '#ffffff',
     },
     searchInput: {
         flex: 1,
         fontSize: 15,
-        color: COLORS.slate[800],
+        color: '#191c1e',
+        padding: 0,
     },
     profileCard: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        backgroundColor: 'white',
-        paddingVertical: 16,
+        backgroundColor: '#ffffff',
+        padding: 16,
+        borderRadius: 20,
         marginBottom: 24,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
+        borderWidth: 1,
+        borderColor: '#e1e2e4',
     },
     profileLeft: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: 16,
     },
     avatarContainer: {
         position: 'relative',
@@ -331,73 +388,82 @@ const styles = StyleSheet.create({
         borderRadius: 7,
         backgroundColor: '#10B981',
         borderWidth: 2,
-        borderColor: 'white',
+        borderColor: '#ffffff',
     },
     profileName: {
-        fontSize: 17,
+        fontSize: 18,
         fontWeight: '700',
-        color: COLORS.slate[800],
+        color: '#191c1e',
         marginBottom: 2,
     },
     profileRole: {
-        fontSize: 13,
-        color: '#94A3B8',
+        fontSize: 14,
+        color: '#44464f',
     },
     editButton: {
-        backgroundColor: '#EFF6FF',
-        paddingHorizontal: 20,
+        backgroundColor: COLORS.brandOverlay,
+        paddingHorizontal: 16,
         paddingVertical: 8,
-        borderRadius: 8,
+        borderRadius: 100,
     },
     editButtonText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#3B82F6',
+        color: COLORS.brand,
     },
     sectionLabel: {
-        fontSize: 11,
-        fontWeight: '800',
-        color: '#94A3B8',
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#44464f',
         letterSpacing: 1,
-        marginBottom: 12,
+        marginBottom: 8,
+        marginLeft: 8,
+        textTransform: 'uppercase',
     },
-    settingsCard: {
-        backgroundColor: 'white',
+    settingsGroup: {
+        backgroundColor: '#ffffff',
+        borderRadius: 20,
         marginBottom: 24,
+        borderWidth: 1,
+        borderColor: '#e1e2e4',
+        overflow: 'hidden',
     },
     settingItem: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: 12,
+        padding: 16,
     },
     settingLeft: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: 16,
         flex: 1,
     },
     iconBox: {
         width: 40,
         height: 40,
-        borderRadius: 10,
+        borderRadius: 20,
         alignItems: 'center',
         justifyContent: 'center',
     },
+    settingTextContainer: {
+        flex: 1,
+    },
     settingTitle: {
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: '600',
-        color: COLORS.slate[800],
-        marginBottom: 2,
+        color: '#191c1e',
     },
     settingSubtitle: {
-        fontSize: 12,
-        color: '#94A3B8',
+        fontSize: 13,
+        color: '#44464f',
+        marginTop: 2,
     },
     divider: {
         height: 1,
-        backgroundColor: '#F1F5F9',
-        marginHorizontal: 12,
+        backgroundColor: '#e7e8ea', // surface-container-high
+        marginLeft: 72, // Aligns with the text, skipping the icon
     },
     dropdownValue: {
         flexDirection: 'row',
@@ -405,32 +471,15 @@ const styles = StyleSheet.create({
         gap: 4,
     },
     dropdownText: {
-        fontSize: 14,
-        color: '#64748B',
+        fontSize: 15,
+        color: '#44464f',
         fontWeight: '500',
     },
-    logoutButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'white',
-        borderRadius: 8,
-        padding: 16,
-        marginTop: 8,
-        marginBottom: 16,
-        gap: 8,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-    },
-    logoutText: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#EF4444',
-    },
     versionText: {
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: '600',
-        color: '#CBD5E1',
+        color: '#74777f',
         textAlign: 'center',
+        marginTop: 16,
     },
 });

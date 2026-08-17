@@ -11,12 +11,13 @@ import {
   AppState,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../../constants/theme';
+import LinearGradient from 'react-native-linear-gradient';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { COLORS } from '../../constants/theme';
 import { getNotificationSettings, updateNotificationSettings, NotificationSettings } from '../../lib/api';
 import { NotificationService } from '../../lib/notifications';
 import { authEvents } from '../../lib/authEvents';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 export default function NotificationSettingsScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
@@ -45,7 +46,6 @@ export default function NotificationSettingsScreen({ navigation }: any) {
       }
     });
 
-    // Refresh status once the permission modal's Enable flow (triggered below) completes
     const unsubscribePermission = authEvents.onPermissionResult((status) => {
       setPermissionStatus(status);
     });
@@ -62,8 +62,6 @@ export default function NotificationSettingsScreen({ navigation }: any) {
   };
 
   const handleManagePermission = () => {
-    // Always route through the custom modal instead of jumping straight to system Settings;
-    // the modal itself falls back to Settings if the permission turns out to be hard-denied.
     authEvents.emitNotificationPermissionPrompt(true);
   };
 
@@ -106,72 +104,103 @@ export default function NotificationSettingsScreen({ navigation }: any) {
 
   const isPermissionGranted = permissionStatus === 1 || permissionStatus === 2;
 
-  const Row = ({ title, value, onToggle, last }: { title: string; value: boolean; onToggle: () => void; last?: boolean }) => (
+  const Row = ({ title, value, onToggle, last, icon }: { title: string; value: boolean; onToggle: () => void; last?: boolean; icon?: string }) => (
     <View style={[styles.row, last && styles.rowLast]}>
-      <Text style={styles.rowTitle}>{title}</Text>
+      <View style={styles.rowLeft}>
+        {icon && <MaterialCommunityIcons name={icon} size={20} color="#74777f" style={{ marginRight: 12 }} />}
+        <Text style={styles.rowTitle}>{title}</Text>
+      </View>
       <Switch
         value={value}
         onValueChange={onToggle}
-        trackColor={{ false: COLORS.slate[200], true: COLORS.primaryLight }}
-        thumbColor={value ? COLORS.primary : COLORS.white}
+        trackColor={{ false: '#e1e2e4', true: COLORS.brandOverlay }}
+        thumbColor={value ? COLORS.brand : '#74777f'}
       />
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <ScreenHeader title="Notification Settings" showBack onBackPress={() => navigation.goBack()} />
+    <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+        <ScreenHeader title="Notification Settings" showBack transparent onBackPress={() => navigation.goBack()} />
 
       {loading ? (
         <View style={styles.loader}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={COLORS.brand} />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.section}>
-            <View style={styles.permissionRow}>
-              <Text style={styles.rowTitle}>
-                Notifications: <Text style={{ color: isPermissionGranted ? COLORS.success : COLORS.danger }}>
-                  {isPermissionGranted ? 'On' : 'Off'}
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          
+          {/* Permission Status Card */}
+          <View style={styles.permissionCard}>
+            <View style={styles.permissionLeft}>
+              <View style={[styles.permissionIcon, { backgroundColor: isPermissionGranted ? 'rgba(16, 185, 129, 0.1)' : 'rgba(186, 26, 26, 0.1)' }]}>
+                <MaterialCommunityIcons 
+                  name={isPermissionGranted ? 'bell-ring-outline' : 'bell-off-outline'} 
+                  size={24} 
+                  color={isPermissionGranted ? '#10b981' : '#ba1a1a'} 
+                />
+              </View>
+              <View>
+                <Text style={styles.permissionTitle}>System Notifications</Text>
+                <Text style={[styles.permissionStatus, { color: isPermissionGranted ? '#10b981' : '#ba1a1a' }]}>
+                  {isPermissionGranted ? 'Enabled' : 'Disabled'}
                 </Text>
-              </Text>
-              <TouchableOpacity onPress={handleManagePermission}>
-                <Text style={styles.linkText}>{isPermissionGranted ? 'Manage' : 'Enable'}</Text>
-              </TouchableOpacity>
+              </View>
             </View>
+            <TouchableOpacity style={styles.permissionBtn} onPress={handleManagePermission}>
+              <Text style={styles.permissionBtnText}>{isPermissionGranted ? 'Manage' : 'Enable'}</Text>
+            </TouchableOpacity>
+          </View>
 
-            <Text style={styles.groupTitle}>Leads</Text>
+          {/* Leads */}
+          <Text style={styles.groupTitle}>LEADS</Text>
+          <View style={styles.section}>
             <Row
-              title="Email"
+              icon="email-outline"
+              title="Email Notifications"
               value={settings?.email_notifications?.new_lead || false}
               onToggle={() => toggleSetting('email_notifications', 'new_lead')}
             />
             <Row
-              title="Push"
+              icon="cellphone-message"
+              title="Push Notifications"
               value={settings?.push_notifications?.new_lead || false}
               onToggle={() => toggleSetting('push_notifications', 'new_lead')}
+              last
             />
+          </View>
 
-            <Text style={styles.groupTitle}>Meetings</Text>
+          {/* Meetings */}
+          <Text style={styles.groupTitle}>MEETINGS</Text>
+          <View style={styles.section}>
             <Row
-              title="Email"
+              icon="email-outline"
+              title="Email Notifications"
               value={settings?.email_notifications?.meeting_booked || false}
               onToggle={() => toggleSetting('email_notifications', 'meeting_booked')}
             />
             <Row
-              title="Push"
+              icon="cellphone-message"
+              title="Push Notifications"
               value={settings?.push_notifications?.meeting_booked || false}
               onToggle={() => toggleSetting('push_notifications', 'meeting_booked')}
+              last
             />
+          </View>
 
-            <Text style={styles.groupTitle}>Other</Text>
+          {/* Other */}
+          <Text style={styles.groupTitle}>OTHER PREFERENCES</Text>
+          <View style={styles.section}>
             <Row
-              title="Daily Digest"
+              icon="view-list-outline"
+              title="Daily Digest (Email)"
               value={settings?.email_notifications?.daily_digest || false}
               onToggle={() => toggleSetting('email_notifications', 'daily_digest')}
             />
             <Row
-              title="Sounds"
+              icon="volume-high"
+              title="In-App Sounds"
               value={settings.sounds || false}
               onToggle={() => {
                 const newVal = !settings.sounds;
@@ -181,16 +210,18 @@ export default function NotificationSettingsScreen({ navigation }: any) {
               last
             />
           </View>
+          
+          <View style={{ height: 40 }} />
         </ScrollView>
       )}
-    </SafeAreaView>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
   },
   loader: {
     flex: 1,
@@ -198,50 +229,87 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   scrollContent: {
-    padding: SPACING.lg,
+    paddingHorizontal: 20,
+    paddingTop: 8,
   },
-  section: {
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    paddingHorizontal: SPACING.md,
-  },
-  groupTitle: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: FONT_WEIGHTS.bold,
-    color: COLORS.slate[400],
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING.xs,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.slate[100],
-    marginTop: SPACING.xs,
-  },
-  permissionRow: {
+  permissionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: SPACING.md,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e1e2e4',
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 32,
+  },
+  permissionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  permissionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permissionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#191c1e',
+    marginBottom: 4,
+  },
+  permissionStatus: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  permissionBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: '#f2f4f6',
+    borderRadius: 100,
+  },
+  permissionBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#191c1e',
+  },
+  section: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: '#e1e2e4',
+    marginBottom: 24,
+  },
+  groupTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#74777f',
+    letterSpacing: 1,
+    marginBottom: 12,
+    marginLeft: 16,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.slate[50],
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e7e8ea',
   },
   rowLast: {
-    paddingBottom: SPACING.md,
+    borderBottomWidth: 0,
+  },
+  rowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   rowTitle: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: FONT_WEIGHTS.semibold,
-    color: COLORS.text,
-  },
-  linkText: {
-    color: COLORS.primary,
-    fontSize: FONT_SIZES.sm,
-    fontWeight: FONT_WEIGHTS.semibold,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#191c1e',
   },
 });

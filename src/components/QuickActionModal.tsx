@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { COLORS } from '../constants/theme';
 import {
     Modal,
     View,
@@ -7,13 +8,15 @@ import {
     TouchableOpacity,
     TextInput,
     ActivityIndicator,
-    KeyboardAvoidingView,
+    ScrollView,
+    Animated,
+    Dimensions,
     Platform,
-    ScrollView
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { COLORS, BORDER_RADIUS, SPACING } from '../constants/theme';
 import { Lead } from '../lib/api';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface QuickActionModalProps {
     visible: boolean;
@@ -22,21 +25,152 @@ interface QuickActionModalProps {
     onUpdate: (updates: Partial<Lead>) => Promise<void>;
 }
 
+const STAGES = [
+    'Lead', 'Appointment Booked', 'Qualified', 'Disqualified',
+    'Not Connected', 'Deal Closed', 'DNP', 'Follow Up',
+    'Call Back', 'Consultation', 'Not Interested', 'Broadcast Done',
+    'Wrong Number', 'Payment Received',
+];
+
+const TEMPERATURES: { value: 'Hot' | 'Warm' | 'Cold'; color: string; bg: string; border: string }[] = [
+    { value: 'Hot', color: '#ef4444', bg: '#fee2e2', border: '#fecaca' },
+    { value: 'Warm', color: '#f97316', bg: '#ffedd5', border: '#fed7aa' },
+    { value: 'Cold', color: '#3b82f6', bg: '#dbeafe', border: '#bfdbfe' },
+];
+
+const SOURCES = [
+    'Facebook Ads', 'Google Search', 'Client Referral', 'Direct Website',
+    'Instagram', 'WhatsApp', 'YouTube', 'LinkedIn', 'Organic Search', 'Other',
+];
+
+const FieldInput = ({
+    label, value, onChange, placeholder, multiline = false, icon, keyboardType,
+}: {
+    label: string;
+    value: string;
+    onChange: (v: string) => void;
+    placeholder?: string;
+    multiline?: boolean;
+    icon?: string;
+    keyboardType?: 'default' | 'email-address' | 'phone-pad';
+}) => {
+    const [isFocused, setIsFocused] = React.useState(false);
+    return (
+        <View style={field.wrap}>
+            <Text style={field.label}>{label}</Text>
+            <View style={[field.inputRow, multiline && { alignItems: 'flex-start' }]}>
+                {icon && (
+                    <MaterialIcons
+                        name={icon as any}
+                        size={18}
+                        color={isFocused ? COLORS.brand : "#757680"}
+                        style={[field.icon, multiline && { marginTop: 10 }]}
+                    />
+                )}
+                <TextInput
+                    style={[
+                        field.input, 
+                        icon && field.inputWithIcon, 
+                        multiline && field.inputMultiline,
+                        isFocused && field.inputFocused
+                    ]}
+                    value={value}
+                    onChangeText={onChange}
+                    placeholder={placeholder || label}
+                    placeholderTextColor="#9ca3af"
+                    multiline={multiline}
+                    numberOfLines={multiline ? 4 : 1}
+                    textAlignVertical={multiline ? 'top' : 'center'}
+                    keyboardType={keyboardType || 'default'}
+                    autoCapitalize="none"
+                    onFocus={() => setIsFocused(true)}
+                    onBlur={() => setIsFocused(false)}
+                />
+            </View>
+        </View>
+    );
+};
+
+const field = StyleSheet.create({
+    wrap: { gap: 4 },
+    label: { fontSize: 12, fontWeight: '500', color: '#44464f' },
+    inputRow: { flexDirection: 'row', alignItems: 'center', position: 'relative' },
+    icon: { position: 'absolute', left: 10, zIndex: 1 },
+    input: {
+        flex: 1,
+        height: 42,
+        borderWidth: 1,
+        borderColor: '#c5c6d0',
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        fontSize: 14,
+        color: '#1b1b1f',
+        backgroundColor: '#ffffff',
+    },
+    inputFocused: {
+        borderColor: COLORS.brand,
+        borderWidth: 1.5,
+    },
+    inputWithIcon: { paddingLeft: 34 },
+    inputMultiline: {
+        height: 100,
+        paddingTop: 10,
+        paddingHorizontal: 12,
+    },
+});
+
 export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActionModalProps) => {
     const [loading, setLoading] = useState(false);
-    const [accordion, setAccordion] = useState<'status' | 'stage' | 'notes' | null>(null);
 
-    // Form State
-    const [status, setStatus] = useState('');
+    // Basic info
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [phone, setPhone] = useState('');
+    // Pipeline
     const [stage, setStage] = useState('');
+    const [status, setStatus] = useState<'Hot' | 'Warm' | 'Cold' | ''>('');
+    const [source, setSource] = useState('');
+    // Demographics
+    const [profession, setProfession] = useState('');
+    const [city, setCity] = useState('');
+    // Notes
     const [notes, setNotes] = useState('');
+
+    // Source picker
+    const [showSourcePicker, setShowSourcePicker] = useState(false);
+    // Stage picker
+    const [showStagePicker, setShowStagePicker] = useState(false);
+
+    const slideAnim = React.useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+    const backdropAnim = React.useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
         if (visible && lead) {
-            setAccordion(null);
-            setStatus(lead.status || '');
+            setName(lead.name || '');
+            setEmail(lead.email || '');
+            setPhone(lead.phone || '');
             setStage(lead.stage || '');
+            setStatus((lead.status as any) || '');
+            setSource(lead.source || '');
+            setProfession(lead.profession || '');
+            setCity(lead.city || '');
             setNotes('');
+            setShowSourcePicker(false);
+            setShowStagePicker(false);
+
+            Animated.parallel([
+                Animated.spring(slideAnim, {
+                    toValue: 0, useNativeDriver: true, tension: 65, friction: 11,
+                }),
+                Animated.timing(backdropAnim, {
+                    toValue: 1, duration: 200, useNativeDriver: true,
+                }),
+            ]).start();
+        } else {
+            Animated.parallel([
+                Animated.timing(slideAnim, { toValue: SCREEN_HEIGHT, duration: 220, useNativeDriver: true }),
+                Animated.timing(backdropAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
+            ]).start();
         }
     }, [visible, lead]);
 
@@ -45,441 +179,374 @@ export const QuickActionModal = ({ visible, onClose, lead, onUpdate }: QuickActi
     const handleSave = async () => {
         try {
             setLoading(true);
-
-            // Construct updates
             const updates: Partial<Lead> = {};
-            if (status && status !== lead.status) updates.status = status as any;
-            if (stage && stage !== lead.stage) updates.stage = stage;
+            if (name !== lead.name) updates.name = name;
+            if (email !== lead.email) updates.email = email;
+            if (phone !== lead.phone) updates.phone = phone;
+            if (stage !== lead.stage) updates.stage = stage;
+            if (status && status !== lead.status) updates.status = status;
+            if (source !== lead.source) updates.source = source;
+            if (profession !== (lead.profession || '')) updates.profession = profession;
+            if (city !== (lead.city || '')) updates.city = city;
             if (notes.trim()) updates.notes = notes;
 
-            // If no changes, just close
-            if (Object.keys(updates).length === 0) {
-                onClose();
-                return;
-            }
-
-            // Send only updates now that backend handles 'sometimes|nullable'
+            if (Object.keys(updates).length === 0) { onClose(); return; }
             await onUpdate(updates);
             onClose();
-        } catch (error) {
-            console.error('Failed to update:', error);
+        } catch (err) {
+            console.error('Failed to update:', err);
         } finally {
             setLoading(false);
         }
     };
 
-    const StatusOption = ({ value, color, label }: { value: string, color: string, label: string }) => (
-        <TouchableOpacity
-            style={[
-                styles.optionBtn,
-                status === value && { backgroundColor: `${color}20`, borderColor: color }
-            ]}
-            onPress={() => setStatus(value)}
-            disabled={loading}
-        >
-            <View style={[styles.statusDot, { backgroundColor: color }]} />
-            <Text style={[
-                styles.optionText,
-                status === value && { color: color, fontWeight: '700' }
-            ]}>{label}</Text>
-            {status === value && <MaterialIcons name="check" size={16} color={color} />}
-        </TouchableOpacity>
-    );
-
-    const StageOption = ({ value, label }: { value: string, label: string }) => (
-        <TouchableOpacity
-            style={[
-                styles.optionBtn,
-                stage === value && { backgroundColor: `${COLORS.primary}10`, borderColor: COLORS.primary }
-            ]}
-            onPress={() => setStage(value)}
-            disabled={loading}
-        >
-            <Text style={[
-                styles.optionText,
-                stage === value && { color: COLORS.primary, fontWeight: '700' }
-            ]}>{label}</Text>
-            {stage === value && <MaterialIcons name="check" size={16} color={COLORS.primary} />}
-        </TouchableOpacity>
-    );
-
     return (
         <Modal
             visible={visible}
             transparent
-            animationType="slide"
+            animationType="none"
             onRequestClose={onClose}
+            statusBarTranslucent
         >
-            <TouchableOpacity
-                style={styles.overlay}
-                activeOpacity={1}
-                onPress={onClose}
-            >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                    style={styles.keyboardView}
-                >
-                    <TouchableOpacity
-                        activeOpacity={1}
-                        style={styles.content}
-                        onPress={(e) => e.stopPropagation()}
-                    >
-                        <View style={styles.header}>
-                            <View>
-                                <Text style={styles.title}>Quick Update</Text>
-                                <Text style={styles.subtitle}>{lead.name}</Text>
-                            </View>
-                            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                                <MaterialIcons name="close" size={20} color={COLORS.textSecondary} />
-                            </TouchableOpacity>
-                        </View>
+            {/* Backdrop */}
+            <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+                <TouchableOpacity style={{ flex: 1 }} onPress={onClose} activeOpacity={1} />
+            </Animated.View>
 
-                        {loading && (
-                            <View style={styles.loadingOverlay}>
-                                <ActivityIndicator color={COLORS.primary} />
-                            </View>
-                        )}
+            {/* Sheet — fixed height so flex:1 children work */}
+            <Animated.View style={[styles.sheet, { transform: [{ translateY: slideAnim }] }]}>
+                {/* Drag handle */}
+                <View style={styles.dragHandle} />
 
-                        <ScrollView style={styles.scrollContent}>
-                            {/* Status Section */}
-                            <View style={styles.section}>
-                                <TouchableOpacity
-                                    style={styles.sectionHeader}
-                                    onPress={() => setAccordion(accordion === 'status' ? null : 'status')}
-                                >
-                                    <View style={styles.sectionTitleRow}>
-                                        <MaterialIcons name="thermostat" size={20} color="#F59E0B" />
-                                        <Text style={styles.sectionTitle}>Temperature</Text>
-                                    </View>
-                                    <View style={styles.currentValueBadge}>
-                                        <Text style={styles.currentValueText}>{status}</Text>
-                                        <MaterialIcons
-                                            name={accordion === 'status' ? "expand-less" : "expand-more"}
-                                            size={20}
-                                            color={COLORS.muted}
-                                        />
-                                    </View>
-                                </TouchableOpacity>
-
-                                {accordion === 'status' && (
-                                    <View style={styles.optionsGrid}>
-                                        <StatusOption value="Hot" color="#EF4444" label="Hot" />
-                                        <StatusOption value="Warm" color="#F97316" label="Warm" />
-                                        <StatusOption value="Cold" color="#3B82F6" label="Cold" />
-                                    </View>
-                                )}
-                            </View>
-
-                            {/* Stage Section */}
-                            <View style={styles.section}>
-                                <TouchableOpacity
-                                    style={styles.sectionHeader}
-                                    onPress={() => setAccordion(accordion === 'stage' ? null : 'stage')}
-                                >
-                                    <View style={styles.sectionTitleRow}>
-                                        <MaterialIcons name="flag" size={20} color={COLORS.primary} />
-                                        <Text style={styles.sectionTitle}>Stage</Text>
-                                    </View>
-                                    <View style={styles.currentValueBadge}>
-                                        <Text style={styles.currentValueText}>{stage}</Text>
-                                        <MaterialIcons
-                                            name={accordion === 'stage' ? "expand-less" : "expand-more"}
-                                            size={20}
-                                            color={COLORS.muted}
-                                        />
-                                    </View>
-                                </TouchableOpacity>
-
-                                {accordion === 'stage' && (
-                                    <View style={styles.optionsList}>
-                                        <StageOption value="Lead" label="Lead" />
-                                        <StageOption value="Appointment Booked" label="Appointment Booked" />
-                                        <StageOption value="Qualified" label="Qualified" />
-                                        <StageOption value="Disqualified" label="Disqualified" />
-                                        <StageOption value="Not Connected" label="Not Connected" />
-                                        <StageOption value="Deal Closed" label="Deal Closed" />
-                                        <StageOption value="DNP" label="DNP" />
-                                        <StageOption value="Follow Up" label="Follow Up" />
-                                        <StageOption value="Call Back" label="Call Back" />
-                                        <StageOption value="Consultation" label="Consultation" />
-                                        <StageOption value="Not Interested" label="Not Interested" />
-                                        <StageOption value="Broadcast Done" label="Broadcast Done" />
-                                        <StageOption value="Wrong Number" label="Wrong Number" />
-                                        <StageOption value="Payment Received" label="Payment Received" />
-                                    </View>
-                                )}
-                            </View>
-
-                            {/* Note Section */}
-                            <View style={styles.section}>
-                                <TouchableOpacity
-                                    style={styles.sectionHeader}
-                                    onPress={() => setAccordion(accordion === 'notes' ? null : 'notes')}
-                                >
-                                    <View style={styles.sectionTitleRow}>
-                                        <MaterialIcons name="note-add" size={20} color={COLORS.success} />
-                                        <Text style={styles.sectionTitle}>Add Note</Text>
-                                    </View>
-                                    <MaterialIcons
-                                        name={accordion === 'notes' ? "expand-less" : "expand-more"}
-                                        size={20}
-                                        color={COLORS.muted}
-                                    />
-                                </TouchableOpacity>
-
-                                {accordion === 'notes' && (
-                                    <View style={styles.noteContainer}>
-                                        <TextInput
-                                            style={styles.noteInput}
-                                            placeholder="Type your note here..."
-                                            placeholderTextColor={COLORS.muted}
-                                            multiline
-                                            numberOfLines={3}
-                                            value={notes}
-                                            onChangeText={setNotes}
-                                        />
-                                        <TouchableOpacity
-                                            style={[styles.saveNoteBtn, !notes.trim() && styles.disabledBtn]}
-                                            onPress={() => setAccordion(null)}
-                                            disabled={!notes.trim()}
-                                        >
-                                            <Text style={styles.saveNoteText}>Done</Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                )}
-                            </View>
-                        </ScrollView>
-
-                        {/* Footer Actions */}
-                        <View style={styles.footer}>
-                            <TouchableOpacity style={styles.cancelBtn} onPress={onClose} disabled={loading}>
-                                <Text style={styles.cancelBtnText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={loading}>
-                                {loading ? (
-                                    <ActivityIndicator size="small" color={COLORS.white} />
-                                ) : (
-                                    <Text style={styles.saveBtnText}>Save Changes</Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
+                {/* Header */}
+                <View style={styles.header}>
+                    <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+                        <MaterialIcons name="close" size={20} color="#44464f" />
                     </TouchableOpacity>
-                </KeyboardAvoidingView>
-            </TouchableOpacity >
-        </Modal >
+                    <Text style={styles.headerTitle}>Edit Lead</Text>
+                    <TouchableOpacity onPress={handleSave} disabled={loading}>
+                        {loading
+                            ? <ActivityIndicator size="small" color="#2e51c9" />
+                            : <Text style={styles.saveText}>Save</Text>}
+                    </TouchableOpacity>
+                </View>
+
+                {/* Scrollable form — no KAV, ScrollView handles keyboard natively on Android */}
+                <ScrollView
+                    style={styles.scrollView}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    bounces={false}
+                >
+                    {/* ── Basic Information ─────────────────────── */}
+                    <View style={styles.section}>
+                        <View style={styles.sectionHeadRow}>
+                            <Text style={styles.sectionTitle}>Basic Information</Text>
+                            <Text style={styles.sectionSub}>Core contact details for primary communication.</Text>
+                        </View>
+                        <View style={styles.card}>
+                            <FieldInput label="Full Name" value={name} onChange={setName} placeholder="Enter full name" />
+                            <FieldInput label="Email Address" value={email} onChange={setEmail} placeholder="email@example.com" keyboardType="email-address" />
+                            <FieldInput label="Phone Number" value={phone} onChange={setPhone} placeholder="+91 00000 00000" icon="phone" keyboardType="phone-pad" />
+                        </View>
+                    </View>
+
+                    {/* ── Pipeline Status ────────────────────────── */}
+                    <View style={styles.section}>
+                        <View style={styles.sectionHeadRow}>
+                            <Text style={styles.sectionTitle}>Pipeline Status</Text>
+                            <Text style={styles.sectionSub}>Update lead status to track pipeline progress.</Text>
+                        </View>
+                        <View style={styles.card}>
+                            {/* Stage dropdown */}
+                            <Text style={styles.fieldLabel}>Lead Stage</Text>
+                            <TouchableOpacity
+                                style={styles.selectBtn}
+                                onPress={() => setShowStagePicker(v => !v)}
+                            >
+                                <Text style={[styles.selectBtnText, !stage && { color: '#9ca3af' }]}>
+                                    {stage || 'Select stage'}
+                                </Text>
+                                <MaterialIcons name={showStagePicker ? 'expand-less' : 'expand-more'} size={20} color="#757680" />
+                            </TouchableOpacity>
+                            {showStagePicker && (
+                                <View style={styles.pickerList}>
+                                    {STAGES.map(s => (
+                                        <TouchableOpacity
+                                            key={s}
+                                            style={[styles.pickerItem, stage === s && styles.pickerItemActive]}
+                                            onPress={() => { setStage(s); setShowStagePicker(false); }}
+                                        >
+                                            <Text style={[styles.pickerItemText, stage === s && styles.pickerItemTextActive]}>{s}</Text>
+                                            {stage === s && <MaterialIcons name="check" size={14} color="#2e51c9" />}
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            )}
+
+                            <View style={styles.divider} />
+
+                            {/* Temperature */}
+                            <Text style={styles.fieldLabel}>Temperature</Text>
+                            <View style={styles.tempRow}>
+                                {TEMPERATURES.map(t => (
+                                    <TouchableOpacity
+                                        key={t.value}
+                                        style={[styles.tempBtn, { borderColor: t.border, backgroundColor: status === t.value ? t.bg : '#ffffff' }]}
+                                        onPress={() => setStatus(t.value)}
+                                    >
+                                        <View style={[styles.tempDot, { backgroundColor: t.color }]} />
+                                        <Text style={[styles.tempText, { color: status === t.value ? t.color : '#44464f', fontWeight: status === t.value ? '700' : '500' }]}>
+                                            {t.value}
+                                        </Text>
+                                        {status === t.value && <MaterialIcons name="check" size={13} color={t.color} />}
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+
+                            <View style={styles.divider} />
+
+                            {/* Source picker */}
+                            <Text style={styles.fieldLabel}>Source Channel</Text>
+                            <TouchableOpacity
+                                style={styles.selectBtn}
+                                onPress={() => setShowSourcePicker(v => !v)}
+                            >
+                                <Text style={styles.selectBtnText}>{source || 'Select source'}</Text>
+                                <MaterialIcons name={showSourcePicker ? 'expand-less' : 'expand-more'} size={20} color="#757680" />
+                            </TouchableOpacity>
+                            {showSourcePicker && (
+                                <View style={styles.pickerList}>
+                                    {SOURCES.map(s => (
+                                        <TouchableOpacity
+                                            key={s}
+                                            style={[styles.pickerItem, source === s && styles.pickerItemActive]}
+                                            onPress={() => { setSource(s); setShowSourcePicker(false); }}
+                                        >
+                                            <Text style={[styles.pickerItemText, source === s && styles.pickerItemTextActive]}>{s}</Text>
+                                            {source === s && <MaterialIcons name="check" size={14} color="#2e51c9" />}
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            )}
+                        </View>
+                    </View>
+
+                    {/* ── Demographics ───────────────────────────── */}
+                    <View style={styles.section}>
+                        <View style={styles.sectionHeadRow}>
+                            <Text style={styles.sectionTitle}>Demographics</Text>
+                            <Text style={styles.sectionSub}>Ensure location is accurate for territory assignment.</Text>
+                        </View>
+                        <View style={styles.card}>
+                            <FieldInput label="Profession" value={profession} onChange={setProfession} placeholder="e.g. Architect" icon="work" />
+                            <FieldInput label="City / Territory" value={city} onChange={setCity} placeholder="e.g. Mumbai" icon="location-on" />
+                        </View>
+                    </View>
+
+                    {/* ── Notes ──────────────────────────────────── */}
+                    <View style={styles.section}>
+                        <View style={styles.sectionHeadRow}>
+                            <Text style={styles.sectionTitle}>Add Note</Text>
+                            <Text style={styles.sectionSub}>Leave a note or follow-up action for this lead.</Text>
+                        </View>
+                        <View style={styles.card}>
+                            <FieldInput
+                                label="Note"
+                                value={notes}
+                                onChange={setNotes}
+                                placeholder="Type a note, follow-up, or observation..."
+                                multiline
+                            />
+                        </View>
+                    </View>
+
+                    <View style={{ height: 20 }} />
+                </ScrollView>
+
+                {/* Fixed footer — always visible */}
+                <View style={styles.footer}>
+                    <TouchableOpacity
+                        style={[styles.updateBtn, loading && { opacity: 0.7 }]}
+                        onPress={handleSave}
+                        disabled={loading}
+                        activeOpacity={0.85}
+                    >
+                        {loading
+                            ? <ActivityIndicator size="small" color="#ffffff" />
+                            : (
+                                <>
+                                    <MaterialIcons name="check-circle" size={20} color="#8193ca" />
+                                    <Text style={styles.updateBtnText}>Update Lead</Text>
+                                </>
+                            )}
+                    </TouchableOpacity>
+                </View>
+            </Animated.View>
+        </Modal>
     );
 };
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'flex-end',
+    backdrop: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(0,0,0,0.45)',
     },
-    keyboardView: {
-        width: '100%',
-        flex: 1,
-        justifyContent: 'flex-end',
+    sheet: {
+        position: 'absolute',
+        bottom: 0, left: 0, right: 0,
+        height: SCREEN_HEIGHT * 0.93,
+        backgroundColor: '#ffffff',
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        elevation: 20,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 12,
+        flexDirection: 'column',
     },
-    content: {
-        backgroundColor: COLORS.white,
-        borderTopLeftRadius: BORDER_RADIUS.xl,
-        borderTopRightRadius: BORDER_RADIUS.xl,
-        width: '100%',
-        maxHeight: '85%',
-        overflow: 'hidden',
+    dragHandle: {
+        width: 48, height: 5,
+        borderRadius: 3,
+        backgroundColor: '#c5c6d0',
+        alignSelf: 'center',
+        marginTop: 12,
+        marginBottom: 4,
+        opacity: 0.5,
     },
     header: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        padding: SPACING.lg,
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+        backgroundColor: '#ffffff',
         borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
+        borderBottomColor: '#e3e2e6',
     },
-    title: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: COLORS.text,
-    },
-    subtitle: {
-        fontSize: 12,
-        color: COLORS.textSecondary,
-        marginTop: 2,
-    },
-    closeBtn: {
-        padding: 4,
-    },
-    loadingOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(255,255,255,0.7)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        zIndex: 10,
-    },
+    closeBtn: { padding: 4 },
+    headerTitle: { fontSize: 18, fontWeight: '700', color: '#000000' },
+    saveText: { fontSize: 14, fontWeight: '700', color: '#2e51c9', paddingHorizontal: 4 },
+
+    kav: {},
+    scrollView: { flex: 1 },
     scrollContent: {
-        padding: SPACING.lg,
+        paddingHorizontal: 20,
+        paddingTop: 20,
+        paddingBottom: Platform.OS === 'android' ? 80 : 24,
+        gap: 24,
+        backgroundColor: '#ffffff',
     },
-    section: {
-        marginBottom: SPACING.md,
-        backgroundColor: '#F8FAFC',
-        borderRadius: BORDER_RADIUS.lg,
-        overflow: 'hidden',
+
+    section: { gap: 10 },
+    sectionHeadRow: { gap: 2 },
+    sectionTitle: { fontSize: 14, fontWeight: '700', color: '#000000' },
+    sectionSub: { fontSize: 12, color: '#44464f' },
+
+    card: {
+        backgroundColor: '#ffffff',
+        borderRadius: 14,
         borderWidth: 1,
-        borderColor: COLORS.border,
+        borderColor: '#e3e2e6',
+        padding: 14,
+        gap: 14,
     },
-    sectionHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: SPACING.md,
-    },
-    sectionTitleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
+
+    fieldLabel: { fontSize: 12, fontWeight: '500', color: '#44464f' },
+
+    pillScroll: { marginHorizontal: -14 },
+    pillScrollContent: {
+        paddingHorizontal: 14,
         gap: 8,
-    },
-    sectionTitle: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: COLORS.text,
-    },
-    currentValueBadge: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
+        paddingBottom: 4,
     },
-    currentValueText: {
-        fontSize: 12,
-        color: COLORS.textSecondary,
-        fontWeight: '600',
+    pill: {
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 20,
+        backgroundColor: '#e9e7ec',
+        flexShrink: 0,
     },
-    optionsGrid: {
-        flexDirection: 'row',
-        gap: 8,
-        padding: SPACING.md,
-        paddingTop: 0,
-    },
-    optionsList: {
-        padding: SPACING.md,
-        paddingTop: 0,
-        gap: 8,
-    },
-    optionBtn: {
+    pillActive: { backgroundColor: '#2e51c9' },
+    pillText: { fontSize: 12, fontWeight: '500', color: '#44464f' },
+    pillTextActive: { color: '#ffffff', fontWeight: '600' },
+
+    divider: { height: 1, backgroundColor: '#f0f0f0' },
+
+    tempRow: { flexDirection: 'row', gap: 8 },
+    tempBtn: {
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 8,
+        paddingHorizontal: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+        gap: 5,
+    },
+    tempDot: { width: 7, height: 7, borderRadius: 4 },
+    tempText: { fontSize: 13 },
+
+    selectBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        height: 42,
+        borderWidth: 1,
+        borderColor: '#c5c6d0',
+        borderRadius: 10,
         paddingHorizontal: 12,
-        borderRadius: BORDER_RADIUS.md,
+        backgroundColor: '#ffffff',
+    },
+    selectBtnText: { fontSize: 14, color: '#1b1b1f' },
+
+    pickerList: {
         borderWidth: 1,
-        borderColor: COLORS.border,
-        gap: 6,
-        backgroundColor: COLORS.white,
+        borderColor: '#e5e7eb',
+        borderRadius: 10,
+        backgroundColor: '#ffffff',
+        overflow: 'hidden',
+        marginTop: -6,
     },
-    statusDot: {
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-    },
-    optionText: {
-        fontSize: 12,
-        color: COLORS.textSecondary,
-        fontWeight: '600',
-    },
-    noteContainer: {
-        padding: SPACING.md,
-        paddingTop: 0,
-    },
-    noteInput: {
-        backgroundColor: COLORS.white,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        borderRadius: BORDER_RADIUS.md,
-        padding: SPACING.md,
-        minHeight: 80,
-        textAlignVertical: 'top',
-        fontSize: 14,
-        color: COLORS.text,
-    },
-    saveNoteBtn: {
-        backgroundColor: COLORS.primary,
+    pickerItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 14,
         paddingVertical: 10,
-        borderRadius: BORDER_RADIUS.md,
-        alignItems: 'center',
-        marginTop: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f0f0f0',
     },
-    disabledBtn: {
-        backgroundColor: COLORS.border,
-    },
-    saveNoteText: {
-        color: COLORS.white,
-        fontWeight: '700',
-        fontSize: 14,
-    },
+    pickerItemActive: { backgroundColor: '#eef2ff' },
+    pickerItemText: { fontSize: 14, color: '#1b1b1f' },
+    pickerItemTextActive: { color: '#2e51c9', fontWeight: '600' },
+
     footer: {
-        flexDirection: 'row',
-        padding: SPACING.lg,
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+        backgroundColor: '#ffffff',
         borderTopWidth: 1,
-        borderTopColor: COLORS.border,
-        gap: SPACING.md,
+        borderTopColor: '#f0f0f0',
     },
-    cancelBtn: {
-        flex: 1,
-        paddingVertical: 12,
-        borderRadius: BORDER_RADIUS.md,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    cancelBtnText: {
-        fontWeight: '700',
-        color: COLORS.textSecondary,
-        fontSize: 14,
-    },
-    saveBtn: {
-        flex: 1,
-        backgroundColor: COLORS.primary,
-        paddingVertical: 12,
-        borderRadius: BORDER_RADIUS.md,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    saveBtnText: {
-        fontWeight: '700',
-        color: COLORS.white,
-        fontSize: 14,
-    },
-    dealValueSection: {
-        padding: SPACING.md,
-        paddingTop: 0,
-        backgroundColor: '#ECFDF5',
-        borderTopWidth: 1,
-        borderTopColor: '#DEF2E9',
-    },
-    dealValueLabel: {
-        fontSize: 12,
-        fontWeight: '700',
-        color: '#065F46',
-        marginBottom: 8,
-    },
-    dealValueInputContainer: {
+    updateBtn: {
+        backgroundColor: COLORS.brand,
+        borderRadius: 100,
+        paddingVertical: 15,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.white,
-        borderWidth: 1,
-        borderColor: '#A7F3D0',
-        borderRadius: BORDER_RADIUS.md,
-        paddingHorizontal: SPACING.sm,
-        height: 48,
+        justifyContent: 'center',
+        gap: 8,
+        elevation: 4,
+        shadowColor: COLORS.brand,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.25,
+        shadowRadius: 8,
     },
-    dealValueInput: {
-        flex: 1,
-        fontSize: 16,
-        fontWeight: '700',
-        color: COLORS.text,
-        marginLeft: 4,
-    },
+    updateBtnText: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
 });

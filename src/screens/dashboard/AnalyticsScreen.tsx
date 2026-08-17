@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { DimensionValue, Dimensions, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import LinearGradient from 'react-native-linear-gradient';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { COLORS } from '../../constants/theme';
 import { Skeleton } from '../../components/common/Skeleton';
@@ -36,8 +37,9 @@ export default function AnalyticsScreen(props: any) {
     }, [selectedPeriod]);
 
     return (
-        <SafeAreaView style={styles.container}>
-            <ScreenHeader title="Analytics" showBack />
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+            <ScreenHeader title="Analytics" showBack transparent />
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 {/* Time Period Tabs */}
@@ -56,7 +58,7 @@ export default function AnalyticsScreen(props: any) {
                         ))}
                     </View>
                     <TouchableOpacity style={styles.filterBtn}>
-                        <MaterialIcons name="tune" size={20} color={COLORS.muted} />
+                        <MaterialIcons name="tune" size={20} color={'#74777f'} />
                     </TouchableOpacity>
                 </View>
 
@@ -78,7 +80,7 @@ export default function AnalyticsScreen(props: any) {
                                         <Text style={styles.trendUp}>Target: 100k</Text>
                                     </View>
                                     <View style={styles.progressBar}>
-                                        <View style={[styles.progressFill, { width: `${percentage}%`, backgroundColor: COLORS.primary }]} />
+                                        <View style={[styles.progressFill, { width: `${percentage}%`, backgroundColor: COLORS.brand }]} />
                                     </View>
                                     <Text style={styles.progressText}>{percentage.toFixed(0)}% of target</Text>
                                 </>
@@ -128,7 +130,7 @@ export default function AnalyticsScreen(props: any) {
                     <View style={styles.chartWrapper}>
                         {loading ? (
                             <View style={styles.loadingChart}>
-                                <ActivityIndicator color={COLORS.primary} />
+                                <ActivityIndicator color={COLORS.brand} />
                             </View>
                         ) : (() => {
                             let chartData: any[] = [];
@@ -172,7 +174,7 @@ export default function AnalyticsScreen(props: any) {
                                     barWidth={22}
                                     noOfSections={4}
                                     barBorderRadius={6}
-                                    frontColor={COLORS.primary}
+                                    frontColor={COLORS.brand}
                                     isAnimated
                                     animationDuration={1000}
                                     height={180}
@@ -182,11 +184,11 @@ export default function AnalyticsScreen(props: any) {
                                     initialSpacing={10}
                                     yAxisThickness={0}
                                     xAxisThickness={1}
-                                    xAxisColor="#F1F5F9"
+                                    xAxisColor="#e1e2e4"
                                     yAxisLabelPrefix="₹"
                                     yAxisLabelWidth={40}
-                                    yAxisTextStyle={{ color: COLORS.muted, fontSize: 10 }}
-                                    xAxisLabelTextStyle={{ color: COLORS.muted, fontSize: 9, fontWeight: '700' }}
+                                    yAxisTextStyle={{ color: '#74777f', fontSize: 10 }}
+                                    xAxisLabelTextStyle={{ color: '#74777f', fontSize: 9, fontWeight: '700' }}
 
                                     // Trend Line
                                     showLine
@@ -205,7 +207,7 @@ export default function AnalyticsScreen(props: any) {
                                         dashWidth: 4,
                                         dashGap: 2,
                                         labelText: 'Target: 100k',
-                                        labelTextStyle: { color: COLORS.danger, fontSize: 8, fontWeight: '700' }
+                                        labelTextStyle: { color: '#ba1a1a', fontSize: 8, fontWeight: '700' }
                                     }}
                                     renderTooltip={(item: any, index: number) => {
                                         return (
@@ -236,9 +238,9 @@ export default function AnalyticsScreen(props: any) {
                                     innerRadius={50}
                                     data={analytics?.revenue_by_source?.map((s, idx) => ({
                                         value: Number(s.total) || 0,
-                                        color: ['#3B82F6', '#10B981', '#EC4899', '#8B5CF6', '#F59E0B'][idx % 5],
+                                        color: [COLORS.brand, '#10B981', '#EC4899', '#8B5CF6', '#F59E0B'][idx % 5],
                                         text: s.source
-                                    })) || [{ value: 1, color: '#F1F5F9' }]}
+                                    })) || [{ value: 1, color: '#e1e2e4' }]}
                                     centerLabelComponent={() => (
                                         <View style={{ alignItems: 'center' }}>
                                             <Text style={styles.donutValue}>{analytics?.revenue_by_source?.length || 0}</Text>
@@ -252,7 +254,7 @@ export default function AnalyticsScreen(props: any) {
                         <View style={styles.legend}>
                             {analytics?.revenue_by_source?.map((s, idx) => (
                                 <View key={idx} style={styles.legendItem}>
-                                    <View style={[styles.legendDot, { backgroundColor: ['#3B82F6', '#10B981', '#EC4899', '#8B5CF6', '#F59E0B'][idx % 5] }]} />
+                                    <View style={[styles.legendDot, { backgroundColor: [COLORS.brand, '#10B981', '#EC4899', '#8B5CF6', '#F59E0B'][idx % 5] }]} />
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.legendText} numberOfLines={1}>{s.source || 'Unknown'}</Text>
                                         <Text style={styles.legendSubtext}>₹{(Number(s.total) / 1000).toFixed(1)}k revenue</Text>
@@ -274,7 +276,7 @@ export default function AnalyticsScreen(props: any) {
                     </View>
 
                     {[
-                        { name: 'James Wilson', deals: 48, color: '#3B82F6', width: '85%' },
+                        { name: 'James Wilson', deals: 48, color: COLORS.brand, width: '85%' },
                         { name: 'Sarah Jenkins', deals: 36, color: '#8B5CF6', width: '65%' },
                         { name: user?.name || 'User', deals: 24, color: '#EC4899', width: '45%' },
                     ].map((performer, idx) => (
@@ -308,13 +310,13 @@ export default function AnalyticsScreen(props: any) {
                 <MaterialIcons name="add" size={28} color="white" />
             </TouchableOpacity>
         </SafeAreaView>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F8FAFC',
     },
     scrollContent: {
         padding: 20,
@@ -324,11 +326,11 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 20,
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
         borderRadius: 16,
         padding: 6,
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: '#e1e2e4',
     },
     tabsRow: {
         flexDirection: 'row',
@@ -343,15 +345,15 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     tabActive: {
-        backgroundColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
     },
     tabText: {
         fontSize: 13,
         fontWeight: '700',
-        color: COLORS.muted,
+        color: '#74777f',
     },
     tabTextActive: {
-        color: COLORS.white,
+        color: '#ffffff',
     },
     filterBtn: {
         padding: 10,
@@ -364,17 +366,17 @@ const styles = StyleSheet.create({
     },
     miniCard: {
         flex: 1,
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
         borderRadius: 20,
         padding: 16,
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: '#e1e2e4',
         elevation: 0,
     },
     miniLabel: {
         fontSize: 10,
         fontWeight: '900',
-        color: COLORS.muted,
+        color: '#74777f',
         letterSpacing: 1,
         marginBottom: 8,
     },
@@ -386,12 +388,12 @@ const styles = StyleSheet.create({
     miniValue: {
         fontSize: 20,
         fontWeight: '900',
-        color: COLORS.text,
+        color: '#191c1e',
     },
     progressText: {
         fontSize: 10,
         fontWeight: '700',
-        color: COLORS.muted,
+        color: '#74777f',
         marginTop: 6,
     },
     trendUp: {
@@ -406,7 +408,7 @@ const styles = StyleSheet.create({
     },
     progressBar: {
         height: 6,
-        backgroundColor: '#F1F5F9',
+        backgroundColor: '#e1e2e4',
         borderRadius: 3,
         marginTop: 12,
         overflow: 'hidden',
@@ -416,12 +418,12 @@ const styles = StyleSheet.create({
         borderRadius: 3,
     },
     chartCard: {
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
         borderRadius: 24,
         padding: 20,
         marginBottom: 20,
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: '#e1e2e4',
         elevation: 0,
     },
     chartHeader: {
@@ -433,14 +435,14 @@ const styles = StyleSheet.create({
     cardLabel: {
         fontSize: 11,
         fontWeight: '900',
-        color: COLORS.muted,
+        color: '#74777f',
         letterSpacing: 1,
         marginBottom: 6,
     },
     mainValue: {
         fontSize: 28,
         fontWeight: '900',
-        color: COLORS.text,
+        color: '#191c1e',
     },
     liveBadge: {
         flexDirection: 'row',
@@ -457,12 +459,12 @@ const styles = StyleSheet.create({
         width: 6,
         height: 6,
         borderRadius: 3,
-        backgroundColor: COLORS.primary,
+        backgroundColor: '#2850ce',
     },
     liveText: {
         fontSize: 10,
         fontWeight: '800',
-        color: COLORS.primary,
+        color: '#2850ce',
     },
     chartWrapper: {
         height: 220,
@@ -474,7 +476,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     pointerLabel: {
-        backgroundColor: COLORS.text,
+        backgroundColor: '#191c1e',
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 8,
@@ -482,7 +484,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     pointerText: {
-        color: COLORS.white,
+        color: '#ffffff',
         fontWeight: '800',
         fontSize: 12,
     },
@@ -494,21 +496,23 @@ const styles = StyleSheet.create({
     },
     legendSubtext: {
         fontSize: 10,
-        color: COLORS.muted,
+        color: '#74777f',
         marginTop: 2,
     },
     distributionCard: {
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
         borderRadius: 24,
         padding: 20,
         marginBottom: 20,
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: '#e1e2e4',
         elevation: 0,
     },
     distributionContent: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
         gap: 24,
     },
     pieChartContainer: {
@@ -534,16 +538,17 @@ const styles = StyleSheet.create({
     donutValue: {
         fontSize: 20,
         fontWeight: '900',
-        color: COLORS.text,
+        color: '#191c1e',
     },
     donutLabel: {
         fontSize: 9,
         fontWeight: '800',
-        color: COLORS.muted,
+        color: '#74777f',
         letterSpacing: 0.5,
     },
     legend: {
         flex: 1,
+        minWidth: 140, // prevent squishing
         gap: 12,
     },
     legendItem: {
@@ -560,20 +565,20 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: 12,
         fontWeight: '600',
-        color: COLORS.text,
+        color: '#191c1e',
     },
     legendPercent: {
         fontSize: 12,
         fontWeight: '800',
-        color: COLORS.text,
+        color: '#191c1e',
     },
     performersSection: {
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
         borderRadius: 24,
         padding: 20,
         marginBottom: 20,
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: '#e1e2e4',
         elevation: 0,
     },
     performersHeader: {
@@ -585,7 +590,7 @@ const styles = StyleSheet.create({
     sectionTitle: {
         fontSize: 11,
         fontWeight: '900',
-        color: COLORS.muted,
+        color: '#74777f',
         letterSpacing: 1,
     },
     dealsBadge: {
@@ -619,12 +624,12 @@ const styles = StyleSheet.create({
         height: 32,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: '#F1F5F9',
+        borderColor: '#e1e2e4',
     },
     performerName: {
         fontSize: 13,
         fontWeight: '700',
-        color: COLORS.text,
+        color: '#191c1e',
     },
     dealsText: {
         fontSize: 13,
@@ -632,7 +637,7 @@ const styles = StyleSheet.create({
     },
     performerProgressBar: {
         height: 8,
-        backgroundColor: '#F1F5F9',
+        backgroundColor: '#e1e2e4',
         borderRadius: 4,
         overflow: 'hidden',
     },
@@ -656,7 +661,7 @@ const styles = StyleSheet.create({
     syncText: {
         fontSize: 10,
         fontWeight: '800',
-        color: COLORS.muted,
+        color: '#74777f',
         letterSpacing: 1,
     },
     fab: {
@@ -666,7 +671,7 @@ const styles = StyleSheet.create({
         width: 56,
         height: 56,
         borderRadius: 28,
-        backgroundColor: COLORS.primary,
+        backgroundColor: '#2850ce',
         alignItems: 'center',
         justifyContent: 'center',
         elevation: 0,
@@ -674,3 +679,4 @@ const styles = StyleSheet.create({
         borderColor: 'rgba(255,255,255,0.2)',
     },
 });
+

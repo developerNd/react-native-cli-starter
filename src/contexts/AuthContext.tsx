@@ -112,8 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 console.warn('[AuthContext] FCM sync failed (non-critical):', fcmErr);
             }
         } catch (error: any) {
-            // Log and RE-THROW so the LoginScreen catch block can display the error
-            console.error('[AuthContext] login() error:', error?.message, '| full error:', error);
+            // RE-THROW so the LoginScreen catch block can display the error
             throw error;
         }
     };

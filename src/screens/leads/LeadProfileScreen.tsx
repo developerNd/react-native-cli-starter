@@ -20,6 +20,7 @@ import { COLORS } from '../../constants/theme';
 import { getLead, updateLead, createPayment, Lead } from '../../lib/api';
 import { toCallablePhone } from '../../lib/phone';
 import { DealValueModal } from '../../components/DealValueModal';
+import { AddNoteModal } from '../../components/AddNoteModal';
 
 export default function LeadProfileScreen(props: any) {
     const navigation = useNavigation<any>();
@@ -32,6 +33,21 @@ export default function LeadProfileScreen(props: any) {
     const [paymentsVisible, setPaymentsVisible] = React.useState(false);
     const [dealValueVisible, setDealValueVisible] = React.useState(false);
     const [menuVisible, setMenuVisible] = React.useState(false);
+    const [noteModalVisible, setNoteModalVisible] = React.useState(false);
+
+    const handleSaveNote = async (noteText: string) => {
+        if (!lead || !noteText.trim()) return;
+        try {
+            const dateStr = new Date().toLocaleDateString();
+            const formattedNote = `[${dateStr}] ${noteText}`;
+            const updatedNotes = lead.notes ? `${lead.notes}\n\n${formattedNote}` : formattedNote;
+            
+            await updateLead(lead.id, { notes: updatedNotes });
+            fetchLead();
+        } catch (error) {
+            Alert.alert('Error', 'Failed to save note');
+        }
+    };
 
     const fetchLead = async () => {
         if (!id) return;
@@ -74,48 +90,47 @@ export default function LeadProfileScreen(props: any) {
     const toggleMenu = () => setMenuVisible(!menuVisible);
 
     const getStageStyle = (stage: string) => {
-        // Colors mapped from web app's defaultStages
         switch (stage) {
             case 'Lead':
             case 'New':
-                return { bg: '#DBEAFE', text: '#1E40AF', border: '#BFDBFE' }; // Blue-100/800
+                return { bg: 'transparent', text: '#2563EB', border: '#2563EB' }; // Blue
             case 'Appointment Booked':
-                return { bg: '#F3E8FF', text: '#6B21A8', border: '#E9D5FF' }; // Purple-100/800
+                return { bg: 'transparent', text: '#7C3AED', border: '#7C3AED' }; // Purple
             case 'Qualified':
-                return { bg: '#DCFCE7', text: '#166534', border: '#BBF7D0' }; // Green-100/800
+                return { bg: 'transparent', text: '#059669', border: '#059669' }; // Green
             case 'Disqualified':
-                return { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' }; // Red-100/800
+                return { bg: 'transparent', text: '#DC2626', border: '#DC2626' }; // Red
             case 'Not Connected':
-                return { bg: '#F3F4F6', text: '#1F2937', border: '#E5E7EB' }; // Gray-100/800
+                return { bg: 'transparent', text: '#475569', border: '#475569' }; // Slate
             case 'Deal Closed':
-                return { bg: '#D1FAE5', text: '#065F46', border: '#A7F3D0' }; // Emerald-100/800
+                return { bg: 'transparent', text: '#059669', border: '#059669' }; // Green
             case 'DNP':
-                return { bg: '#FFEDD5', text: '#9A3412', border: '#FED7AA' }; // Orange-100/800
+                return { bg: 'transparent', text: '#EA580C', border: '#EA580C' }; // Orange
             case 'Follow Up':
-                return { bg: '#CFFAFE', text: '#155E75', border: '#A5F3FC' }; // Cyan-100/800
+                return { bg: 'transparent', text: '#0D9488', border: '#0D9488' }; // Teal
             case 'Call Back':
-                return { bg: '#E0E7FF', text: '#3730A3', border: '#C7D2FE' }; // Indigo-100/800
+                return { bg: 'transparent', text: '#2563EB', border: '#2563EB' }; // Blue
             case 'Consultation':
-                return { bg: '#EDE9FE', text: '#5B21B6', border: '#DDD6FE' }; // Violet-100/800
+                return { bg: 'transparent', text: '#7C3AED', border: '#7C3AED' }; // Purple
             case 'Not Interested':
-                return { bg: '#FFE4E6', text: '#9F1239', border: '#FECDD3' }; // Rose-100/800
+                return { bg: 'transparent', text: '#DC2626', border: '#DC2626' }; // Red
             case 'Broadcast Done':
-                return { bg: '#CCFBF1', text: '#115E59', border: '#99F6E4' }; // Teal-100/800
+                return { bg: 'transparent', text: '#0D9488', border: '#0D9488' }; // Teal
             case 'Wrong Number':
-                return { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' }; // Red-100/800
+                return { bg: 'transparent', text: '#DC2626', border: '#DC2626' }; // Red
             case 'Payment Received':
-                return { bg: '#DCFCE7', text: '#166534', border: '#BBF7D0' }; // Green-100/800
+                return { bg: 'transparent', text: '#059669', border: '#059669' }; // Green
             default:
-                return { bg: '#F1F5F9', text: '#64748B', border: '#E2E8F0' }; // Slate (Default)
+                return { bg: 'transparent', text: '#475569', border: '#475569' }; // Slate
         }
     };
 
     const getTemperatureStyle = (status: string) => {
         switch (status) {
-            case 'Hot': return { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' }; // Red
-            case 'Warm': return { bg: '#FFEDD5', text: '#9A3412', border: '#FED7AA' }; // Orange
-            case 'Cold': return { bg: '#DBEAFE', text: '#1E40AF', border: '#BFDBFE' }; // Blue
-            default: return { bg: '#F1F5F9', text: '#64748B', border: '#E2E8F0' }; // Slate
+            case 'Hot': return { bg: 'transparent', text: '#DC2626', border: '#DC2626' };
+            case 'Warm': return { bg: 'transparent', text: '#EA580C', border: '#EA580C' };
+            case 'Cold': return { bg: 'transparent', text: '#2563EB', border: '#2563EB' };
+            default: return { bg: 'transparent', text: '#475569', border: '#475569' };
         }
     };
 
@@ -244,6 +259,48 @@ export default function LeadProfileScreen(props: any) {
                     </View>
                 </View>
 
+                <View style={styles.section}>
+                    <Text style={styles.sectionLabel}>ASSIGNMENT & TAGS</Text>
+                    <View style={styles.infoCard}>
+                        <View style={styles.infoItem}>
+                            <View style={styles.infoIconBox}>
+                                <MaterialIcons name="person" size={20} color={COLORS.primary} />
+                            </View>
+                            <View style={styles.infoTextContainer}>
+                                <Text style={styles.infoLabel}>Assigned To</Text>
+                                <Text style={styles.infoVal}>{lead.assigned_to || 'Unassigned'}</Text>
+                            </View>
+                            {lead.assigned_to && (
+                                <View style={{ backgroundColor: '#F3F4F6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
+                                    <Text style={{ fontSize: 10, color: '#4B5563', fontWeight: 'bold' }}>AGENT</Text>
+                                </View>
+                            )}
+                        </View>
+
+                        <View style={styles.divider} />
+
+                        <View style={[styles.infoItem, { alignItems: 'flex-start' }]}>
+                            <View style={styles.infoIconBox}>
+                                <MaterialIcons name="local-offer" size={20} color={COLORS.primary} />
+                            </View>
+                            <View style={styles.infoTextContainer}>
+                                <Text style={styles.infoLabel}>Tags</Text>
+                                <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                                    {lead.tags && lead.tags.length > 0 ? (
+                                        lead.tags.map((tag, i) => (
+                                            <View key={i} style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+                                                <Text style={{ fontSize: 11, color: '#1D40AF', fontWeight: '500' }}>{tag}</Text>
+                                            </View>
+                                        ))
+                                    ) : (
+                                        <Text style={{ fontSize: 13, color: '#757680', fontStyle: 'italic', marginTop: 2 }}>No tags added</Text>
+                                    )}
+                                </View>
+                            </View>
+                        </View>
+                    </View>
+                </View>
+
                 {(lead.deal_value || lead.paid_amount) ? (
                     <View style={styles.section}>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -318,52 +375,116 @@ export default function LeadProfileScreen(props: any) {
         );
     };
 
-    const renderActivity = () => (
-        <View style={styles.sectionsContainer}>
-            <Text style={styles.sectionLabel}>RECENT ACTIVITY</Text>
-            {[
-                { type: 'call', title: 'Outgoing Call', meta: '2h ago • 12 mins', desc: 'Discussed Q4 pricing and implementation timeline.', icon: 'call', color: COLORS.primary },
-                { type: 'mail', title: 'Email Sent', meta: 'Yesterday • 4:15 PM', desc: 'Sent proposal document with case studies.', icon: 'mail', color: '#3B82F6' },
-                { type: 'meet', title: 'Meeting Completed', meta: 'Oct 24 • 10:00 AM', desc: 'Discovery call with CTO and Engineering lead.', icon: 'calendar-today', color: '#F97316' },
-                { type: 'status', title: 'Status Updated', meta: 'Oct 22 • 11:30 AM', desc: 'Lead moved from "Prospect" to "Qualified".', icon: 'sync', color: COLORS.success },
-            ].map((activity, i) => (
-                <View key={i} style={styles.activityItem}>
-                    <View style={[styles.activityIconBox, { backgroundColor: `${activity.color}15` }]}>
-                        <MaterialIcons name={activity.icon as any} size={20} color={activity.color} />
-                    </View>
-                    <View style={styles.activityContent}>
-                        <View style={styles.activityHeader}>
-                            <Text style={styles.activityTitle}>{activity.title}</Text>
-                            <Text style={styles.activityMeta}>{activity.meta}</Text>
+    const renderActivity = () => {
+        const activities = [];
+
+        if (lead) {
+            if (lead.created_at) {
+                activities.push({
+                    title: 'Lead Created',
+                    meta: new Date(lead.created_at).toLocaleDateString(),
+                    desc: `Lead was added to the system via ${lead.source || 'manual entry'}.`,
+                    icon: 'person-add',
+                    color: COLORS.primary
+                });
+            }
+
+            if (lead.last_contact) {
+                activities.push({
+                    title: 'Last Contacted',
+                    meta: new Date(lead.last_contact).toLocaleDateString(),
+                    desc: 'A recent touchpoint occurred with this lead.',
+                    icon: 'record-voice-over',
+                    color: '#3B82F6'
+                });
+            }
+
+            if (lead.deal_value && lead.deal_value > 0) {
+                activities.push({
+                    title: 'Deal Value Set',
+                    meta: lead.updated_at ? new Date(lead.updated_at).toLocaleDateString() : '',
+                    desc: `Deal value was set to ₹${lead.deal_value.toLocaleString()}`,
+                    icon: 'attach-money',
+                    color: '#F97316'
+                });
+            }
+
+            if (lead.closed_at) {
+                activities.push({
+                    title: 'Lead Closed',
+                    meta: new Date(lead.closed_at).toLocaleDateString(),
+                    desc: 'This lead has been marked as closed.',
+                    icon: 'emoji-events',
+                    color: COLORS.success
+                });
+            }
+
+            // Reverse so that newer/advanced stages might appear near the top (since we push in chronological logic)
+            activities.reverse();
+        }
+
+        return (
+            <View style={styles.sectionsContainer}>
+                <Text style={styles.sectionLabel}>RECENT ACTIVITY</Text>
+                <View style={{ paddingLeft: 8, paddingTop: 8 }}>
+                    {activities.length > 0 ? activities.map((activity, i, arr) => (
+                        <View key={i} style={{ flexDirection: 'row' }}>
+                            <View style={{ alignItems: 'center', width: 40, marginRight: 16 }}>
+                                <View style={[styles.activityIconBox, { backgroundColor: `${activity.color}15` }]}>
+                                    <MaterialIcons name={activity.icon as any} size={20} color={activity.color} />
+                                </View>
+                                {i < arr.length - 1 && (
+                                    <View style={{ width: 2, flex: 1, backgroundColor: '#e3e2e6', marginVertical: 8, minHeight: 24 }} />
+                                )}
+                            </View>
+                            <View style={[styles.activityContent, { paddingBottom: i < arr.length - 1 ? 24 : 0, paddingTop: 4 }]}>
+                                <View style={styles.activityHeader}>
+                                    <Text style={styles.activityTitle}>{activity.title}</Text>
+                                    <Text style={styles.activityMeta}>{activity.meta}</Text>
+                                </View>
+                                <Text style={styles.activityDesc}>{activity.desc}</Text>
+                            </View>
                         </View>
-                        <Text style={styles.activityDesc}>{activity.desc}</Text>
-                    </View>
+                    )) : (
+                        <View style={styles.noteCard}>
+                            <Text style={styles.noteContent}>No recent activity found.</Text>
+                        </View>
+                    )}
                 </View>
-            ))}
-        </View>
-    );
+            </View>
+        );
+    };
 
     const renderNotes = () => (
         <View style={styles.sectionsContainer}>
             <View style={styles.notesHeader}>
                 <Text style={styles.sectionLabel}>LEAD NOTES</Text>
-                <TouchableOpacity style={styles.addNoteBtn}>
+                <TouchableOpacity style={styles.addNoteBtn} onPress={() => setNoteModalVisible(true)}>
                     <MaterialIcons name="add" size={18} color={COLORS.primary} />
                     <Text style={styles.addNoteText}>Add Note</Text>
                 </TouchableOpacity>
             </View>
-            {[
-                { title: 'Decision Maker Info', content: 'Jordan is the primary stakeholder. Budget approval comes from Sarah (CFO).', date: 'Oct 25, 2023' },
-                { title: 'Pain Points', content: 'Current system takes 48h to sync leads. Looking for real-time integration.', date: 'Oct 22, 2023' },
-            ].map((note, i) => (
-                <View key={i} style={styles.noteCard}>
-                    <View style={styles.noteHeader}>
-                        <Text style={styles.noteTitle}>{note.title}</Text>
-                        <Text style={styles.noteDate}>{note.date}</Text>
-                    </View>
-                    <Text style={styles.noteContent}>{note.content}</Text>
+            {(!lead?.notes || lead.notes.trim() === '') ? (
+                <View style={styles.noteCard}>
+                    <Text style={styles.noteContent}>No notes added yet.</Text>
                 </View>
-            ))}
+            ) : (
+                lead.notes.split('\n\n').map((noteStr, i) => {
+                    // Try to extract date if it's in our format [Date] Note content
+                    const match = noteStr.match(/^\[(.*?)\] (.*)/s);
+                    const date = match ? match[1] : '';
+                    const content = match ? match[2] : noteStr;
+                    return (
+                        <View key={i} style={styles.noteCard}>
+                            <View style={styles.noteHeader}>
+                                <Text style={styles.noteTitle}>Note</Text>
+                                {!!date && <Text style={styles.noteDate}>{date}</Text>}
+                            </View>
+                            <Text style={styles.noteContent}>{content}</Text>
+                        </View>
+                    );
+                })
+            )}
         </View>
     );
 
@@ -424,14 +545,12 @@ export default function LeadProfileScreen(props: any) {
                         { icon: 'pending-actions', family: 'MaterialIcons', label: 'Notes', color: COLORS.slate[700], bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => setActiveTab('Notes') },
                     ].map((action, i) => (
                         <TouchableOpacity key={i} style={styles.actionItem} onPress={action.onPress}>
-                            <View style={styles.actionIconBox}>
-                                {action.family === 'FontAwesome' ? (
-                                    <FontAwesome name={action.icon as any} size={22} color={action.color} />
-                                ) : (
-                                    <MaterialIcons name={action.icon as any} size={24} color={action.color} />
-                                )}
-                            </View>
-                            <Text style={styles.actionLabel}>{action.label}</Text>
+                            {action.family === 'FontAwesome' ? (
+                                <FontAwesome name={action.icon as any} size={18} color={action.color} />
+                            ) : (
+                                <MaterialIcons name={action.icon as any} size={20} color={action.color} />
+                            )}
+                            <Text style={[styles.actionLabel, { color: action.color }]}>{action.label}</Text>
                         </TouchableOpacity>
                     ))}
                 </View>
@@ -471,6 +590,12 @@ export default function LeadProfileScreen(props: any) {
                 lead={lead}
                 onSave={handleSaveDealValue}
             />
+
+            <AddNoteModal
+                visible={noteModalVisible}
+                onClose={() => setNoteModalVisible(false)}
+                onSave={handleSaveNote}
+            />
         </SafeAreaView>
     );
 }
@@ -478,7 +603,7 @@ export default function LeadProfileScreen(props: any) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
     },
     navBar: {
         flexDirection: 'row',
@@ -487,7 +612,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 8,
         paddingVertical: 12,
         borderBottomWidth: 1,
-        borderBottomColor: '#F1F5F9',
+        borderBottomColor: '#e3e2e6',
     },
     backBtn: {
         padding: 8,
@@ -495,7 +620,7 @@ const styles = StyleSheet.create({
     navTitle: {
         fontSize: 18,
         fontWeight: '700',
-        color: COLORS.text,
+        color: '#1b1b1f',
     },
     moreBtn: {
         padding: 8,
@@ -515,7 +640,7 @@ const styles = StyleSheet.create({
         height: 96,
         borderRadius: 48,
         borderWidth: 4,
-        borderColor: '#F1F5F9',
+        borderColor: '#e3e2e6',
     },
     onlineBadge: {
         position: 'absolute',
@@ -523,10 +648,10 @@ const styles = StyleSheet.create({
         right: 4,
         width: 24,
         height: 24,
-        backgroundColor: COLORS.success,
+        backgroundColor: '#10B981',
         borderRadius: 12,
         borderWidth: 3,
-        borderColor: COLORS.white,
+        borderColor: '#ffffff',
     },
     headerInfo: {
         alignItems: 'center',
@@ -534,13 +659,13 @@ const styles = StyleSheet.create({
     },
     name: {
         fontSize: 24,
-        fontWeight: '700',
-        color: COLORS.slate[800],
+        fontWeight: '600',
+        color: '#1b1b1f',
         letterSpacing: -0.5,
     },
     role: {
         fontSize: 13,
-        color: COLORS.muted,
+        color: '#44464f',
         fontWeight: '600',
     },
     subInfoRow: {
@@ -553,7 +678,7 @@ const styles = StyleSheet.create({
         width: 3,
         height: 3,
         borderRadius: 1.5,
-        backgroundColor: '#CBD5E1',
+        backgroundColor: '#c5c6d0',
         marginHorizontal: 2,
     },
     statusBadge: {
@@ -563,7 +688,7 @@ const styles = StyleSheet.create({
         paddingVertical: 6,
         borderRadius: 20,
         borderWidth: 1,
-        borderColor: 'rgba(79, 70, 229, 0.1)',
+        borderColor: 'transparent',
         marginTop: 12,
     },
     statusDot: {
@@ -573,40 +698,41 @@ const styles = StyleSheet.create({
         marginRight: 6,
     },
     statusText: {
-        fontSize: 10,
-        fontWeight: '800',
-        color: COLORS.primary,
-        letterSpacing: 1,
+        fontSize: 11,
+        fontWeight: '700',
+        letterSpacing: 0.5,
     },
     actionGrid: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
+        flexWrap: 'wrap',
         paddingHorizontal: 16,
         marginTop: 32,
+        gap: 8,
     },
     actionItem: {
+        width: '48%',
+        flexGrow: 1,
+        flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#ffffff',
+        borderWidth: 1,
+        borderColor: '#c5c6d0',
+        borderRadius: 100,
+        paddingVertical: 10,
+        gap: 6,
     },
     actionIconBox: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        backgroundColor: COLORS.white,
+        display: 'none',
     },
     actionLabel: {
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: '600',
-        color: COLORS.textSecondary,
-        marginTop: 8,
     },
     tabBar: {
         flexDirection: 'row',
         borderBottomWidth: 1,
-        borderBottomColor: '#F1F5F9',
+        borderBottomColor: '#e3e2e6',
         marginTop: 32,
         paddingHorizontal: 16,
     },
@@ -621,19 +747,21 @@ const styles = StyleSheet.create({
     tabText: {
         fontSize: 14,
         fontWeight: '600',
-        color: COLORS.muted,
+        color: '#757680',
     },
     activeTabText: {
-        color: COLORS.primary,
+        color: '#2e51c9',
         fontWeight: '700',
     },
     tabIndicator: {
         position: 'absolute',
-        bottom: 0,
+        bottom: -1,
         left: 0,
         right: 0,
-        height: 2,
-        backgroundColor: COLORS.primary,
+        height: 3,
+        backgroundColor: '#2e51c9',
+        borderTopLeftRadius: 3,
+        borderTopRightRadius: 3,
     },
     sectionsContainer: {
         padding: 16,
@@ -643,27 +771,31 @@ const styles = StyleSheet.create({
         gap: 16,
     },
     sectionLabel: {
-        fontSize: 11,
-        fontWeight: '800',
-        color: COLORS.muted,
-        letterSpacing: 1.5,
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#44464f',
+        letterSpacing: 1,
         paddingHorizontal: 4,
     },
     infoCard: {
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
         paddingVertical: 8,
-        gap: 16,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#e3e2e6',
+        gap: 12,
     },
     infoItem: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 16,
+        paddingHorizontal: 16,
     },
     infoIconBox: {
         width: 36,
         height: 36,
         borderRadius: 10,
-        backgroundColor: COLORS.slate[50],
+        backgroundColor: '#f5f3f8',
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -672,22 +804,22 @@ const styles = StyleSheet.create({
     },
     infoLabel: {
         fontSize: 12,
-        color: COLORS.muted,
+        color: '#44464f',
         fontWeight: '600',
     },
     infoVal: {
         fontSize: 15,
         fontWeight: '700',
-        color: '#1E293B',
+        color: '#1b1b1f',
         marginTop: 2,
     },
     divider: {
         height: 1,
-        backgroundColor: COLORS.border,
-        marginLeft: 52,
+        backgroundColor: '#e3e2e6',
+        marginLeft: 68,
     },
     sourceBadge: {
-        backgroundColor: '#DBEAFE',
+        backgroundColor: '#f5f3f8',
         paddingHorizontal: 10,
         paddingVertical: 4,
         borderRadius: 20,
@@ -695,12 +827,17 @@ const styles = StyleSheet.create({
     sourceBadgeText: {
         fontSize: 10,
         fontWeight: '800',
-        color: COLORS.primary,
+        color: '#1b1b1f',
     },
     activityItem: {
         flexDirection: 'row',
         gap: 16,
         marginBottom: 8,
+        backgroundColor: '#ffffff',
+        padding: 16,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#e3e2e6',
     },
     activityIconBox: {
         width: 40,
@@ -711,9 +848,6 @@ const styles = StyleSheet.create({
     },
     activityContent: {
         flex: 1,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F1F5F9',
-        paddingBottom: 16,
     },
     activityHeader: {
         flexDirection: 'row',
@@ -723,15 +857,15 @@ const styles = StyleSheet.create({
     activityTitle: {
         fontSize: 14,
         fontWeight: '700',
-        color: COLORS.text,
+        color: '#1b1b1f',
     },
     activityMeta: {
         fontSize: 11,
-        color: COLORS.muted,
+        color: '#757680',
     },
     activityDesc: {
         fontSize: 13,
-        color: COLORS.textSecondary,
+        color: '#44464f',
         marginTop: 4,
         lineHeight: 18,
     },
@@ -745,21 +879,22 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        paddingVertical: 4,
+        paddingVertical: 6,
         paddingHorizontal: 12,
-        borderRadius: 8,
-        backgroundColor: 'rgba(79, 70, 229, 0.1)',
+        borderRadius: 100,
+        backgroundColor: 'rgba(46, 81, 201, 0.1)',
     },
     addNoteText: {
         fontSize: 12,
         fontWeight: '700',
-        color: COLORS.primary,
+        color: '#2e51c9',
     },
     noteCard: {
-        backgroundColor: COLORS.white,
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
+        backgroundColor: '#ffffff',
+        padding: 16,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#e3e2e6',
         marginBottom: 8,
     },
     noteHeader: {
@@ -771,33 +906,32 @@ const styles = StyleSheet.create({
     noteTitle: {
         fontSize: 15,
         fontWeight: '700',
-        color: COLORS.text,
+        color: '#1b1b1f',
     },
     noteDate: {
         fontSize: 11,
-        color: COLORS.muted,
+        color: '#757680',
     },
     noteContent: {
         fontSize: 13,
-        color: COLORS.textSecondary,
+        color: '#44464f',
         lineHeight: 20,
     },
     overflowMenu: {
         position: 'absolute',
         top: 50,
         right: 16,
-        backgroundColor: COLORS.white,
+        backgroundColor: '#ffffff',
         borderRadius: 12,
         padding: 8,
         width: 180,
         borderWidth: 1,
-        borderColor: '#E2E8F0',
+        borderColor: '#e3e2e6',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
         zIndex: 1000,
-
     },
     menuItem: {
         flexDirection: 'row',
@@ -809,11 +943,11 @@ const styles = StyleSheet.create({
     menuText: {
         fontSize: 14,
         fontWeight: '600',
-        color: COLORS.text,
+        color: '#1b1b1f',
     },
     menuDivider: {
         height: 1,
-        backgroundColor: '#F1F5F9',
+        backgroundColor: '#e3e2e6',
         marginVertical: 4,
     },
 });

@@ -1,3 +1,4 @@
+import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import React, { useState } from 'react';
@@ -13,10 +14,12 @@ import {
     FlatList,
     RefreshControl,
     Linking,
+    Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import LinearGradient from 'react-native-linear-gradient';
 import { COLORS } from '../../constants/theme';
-import { getMeetings, deleteMeeting, rescheduleMeeting, assignMeetingHost, TeamMember, Meeting } from '../../lib/api';
+import { getMeetings, deleteMeeting, rescheduleMeeting, assignMeetingHost, TeamMember, Meeting, getUnreadNotificationsCount } from '../../lib/api';
 import { MeetingActionSheet } from '../../components/MeetingActionSheet';
 import { toCallablePhone } from '../../lib/phone';
 import { RescheduleModal } from '../../components/RescheduleModal';
@@ -33,9 +36,12 @@ export default function MeetingsScreen() {
     const [yearMenuVisible, setYearMenuVisible] = useState(false);
     const [activeFilter, setActiveFilter] = useState('All');
     const scrollRef = React.useRef<ScrollView>(null);
+    const horizontalScrollRef = React.useRef<ScrollView>(null);
+    const screenWidth = Dimensions.get('window').width;
 
     const [meetings, setMeetings] = useState<Meeting[]>([]);
     const [loading, setLoading] = useState(true);
+    const [unreadCount, setUnreadCount] = useState<number>(0);
     const [refreshing, setRefreshing] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [page, setPage] = useState(1);
@@ -57,10 +63,10 @@ export default function MeetingsScreen() {
             }
 
             // Use type: 'all' to get both past and upcoming for the calendar
-            const response = await getMeetings({ 
+            const response = await getMeetings({
                 page: pageNum,
                 type: 'all',
-                per_page: 60 // Load enough to cover current and surrounding dates
+                per_page: 500 // Load a large batch to prevent onEndReached from firing continuously for locally filtered lists
             });
 
             if (response) {
@@ -80,7 +86,7 @@ export default function MeetingsScreen() {
 
                 const rawMeetings = newMeetings;
                 const combinedMeetings = append ? [...meetings, ...rawMeetings] : rawMeetings;
-                
+
                 // Ensure uniqueness by ID
                 const uniqueMeetingsList = Array.from(new Map<number, Meeting>(combinedMeetings.map((m: Meeting) => [m.id, m])).values());
 
@@ -112,7 +118,7 @@ export default function MeetingsScreen() {
     };
 
     const handleLoadMore = () => {
-        if (!loadingMore && hasMore) {
+        if (!loading && !loadingMore && hasMore) {
             const nextPage = page + 1;
             setPage(nextPage);
             fetchMeetings(nextPage, true);
@@ -125,6 +131,9 @@ export default function MeetingsScreen() {
         React.useCallback(() => {
             setPage(1);
             fetchMeetings(1, false);
+            getUnreadNotificationsCount().then(res => {
+                if (res) setUnreadCount(res.count || 0);
+            }).catch(() => { });
         }, [])
     );
 
@@ -143,11 +152,11 @@ export default function MeetingsScreen() {
     const formatTime = (dateString: string) => {
         const date = safeParseDate(dateString);
         // Force UTC display to match dashboard
-        return date.toLocaleTimeString('en-US', { 
-            hour: 'numeric', 
-            minute: '2-digit', 
-            hour12: true, 
-            timeZone: 'UTC' 
+        return date.toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+            timeZone: 'UTC'
         });
     };
 
@@ -264,8 +273,11 @@ export default function MeetingsScreen() {
     };
 
     const renderMeetingCard = (meeting: Meeting, index: number) => {
-        const accentColors = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B'];
-        const accentColor = accentColors[meeting.id % accentColors.length];
+        let accentColor = '#3B82F6'; // Default Blue
+        if (meeting.status === 'confirmed') accentColor = '#059669'; // Green
+        else if (meeting.status === 'pending') accentColor = '#D97706'; // Amber
+        else if (meeting.status === 'cancelled') accentColor = '#DC2626'; // Red
+
         const isPast = new Date(meeting.end_time) < new Date();
         const isCancelled = meeting.status === 'cancelled';
 
@@ -294,13 +306,13 @@ export default function MeetingsScreen() {
 
                     <View style={styles.infoRowDense}>
                         <View style={styles.infoItemDense}>
-                            <MaterialIcons name="person-outline" size={12} color={COLORS.slate[400]} />
+                            <Icon name="person-outline" size={12} color={COLORS.slate[400]} />
                             <Text style={styles.infoTextDense}>
                                 {meeting.lead ? meeting.lead.name : 'Guest'}
                             </Text>
                         </View>
                         <View style={[styles.infoItemDense, { marginLeft: 10 }]}>
-                            <MaterialIcons name="place" size={12} color={COLORS.slate[400]} />
+                            <Icon name="videocam-outline" size={12} color={COLORS.slate[400]} />
                             <Text style={styles.infoTextDense}>{meeting.location || 'Remote'}</Text>
                         </View>
                     </View>
@@ -311,7 +323,7 @@ export default function MeetingsScreen() {
                     onPress={() => setActionSheetMeeting(meeting)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                    <MaterialIcons name="more-vert" size={20} color={COLORS.slate[400]} />
+                    <Icon name="ellipsis-vertical" size={20} color={COLORS.slate[400]} />
                 </TouchableOpacity>
             </View>
         );
@@ -319,9 +331,9 @@ export default function MeetingsScreen() {
 
     const formatShortTime = (dateString: string) => {
         const date = safeParseDate(dateString);
-        return date.toLocaleTimeString('en-US', { 
-            hour: 'numeric', 
-            minute: '2-digit', 
+        return date.toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
             hour12: true,
             timeZone: 'UTC'
         });
@@ -402,41 +414,42 @@ export default function MeetingsScreen() {
     }, [meetings, activeFilter]);
 
     return (
-        <SafeAreaView style={styles.container}>
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+            <SafeAreaView style={{ flex: 1 }}>
             {/* Header */}
             <View style={styles.header}>
                 <View style={styles.headerTop}>
                     <View style={styles.headerLeft}>
                         <View style={styles.iconBg}>
-                            <MaterialIcons name="calendar-today" size={20} color={COLORS.primary} />
+                            <Icon name="calendar-outline" size={20} color="#1b1b1f" />
                         </View>
                         <Text style={styles.headerTitle}>Meetings</Text>
                     </View>
                     <View style={styles.headerRight}>
                         <TouchableOpacity
-                            style={styles.iconButton}
+                            style={styles.iconButtonHighlighted}
                             onPress={() => navigation.navigate('EventTypes')}
                         >
-                            <MaterialIcons name="event-note" size={24} color={COLORS.textSecondary} />
+                            <MaterialIcons name="edit-calendar" size={24} color={COLORS.brand} />
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.iconButton}
                             onPress={() => navigation.navigate('MeetingHistory')}
                         >
-                            <MaterialIcons name="history" size={24} color={COLORS.primary} />
+                            <MaterialIcons name="history" size={24} color="#1b1b1f" />
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.iconButton}
                             onPress={() => navigation.navigate('MeetingsSearch')}
                         >
-                            <MaterialIcons name="search" size={24} color={COLORS.textSecondary} />
+                            <Icon name="search-outline" size={24} color="#1b1b1f" />
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.iconButton}
                             onPress={() => navigation.navigate('Notifications')}
                         >
-                            <MaterialIcons name="notifications-none" size={24} color={COLORS.textSecondary} />
-                            <View style={styles.notifDot} />
+                            <Icon name="notifications-outline" size={24} color="#1b1b1f" />
+                            {unreadCount > 0 && <View style={styles.notifDot} />}
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -445,13 +458,19 @@ export default function MeetingsScreen() {
                 <View style={styles.tabContainer}>
                     <View style={styles.tabSwitcher}>
                         <TouchableOpacity
-                            onPress={() => setView('calendar')}
+                            onPress={() => {
+                                setView('calendar');
+                                horizontalScrollRef.current?.scrollTo({ x: 0, animated: true });
+                            }}
                             style={[styles.tab, view === 'calendar' && styles.activeTab]}
                         >
                             <Text style={[styles.tabText, view === 'calendar' && styles.activeTabText]}>Calendar</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                            onPress={() => setView('list')}
+                            onPress={() => {
+                                setView('list');
+                                horizontalScrollRef.current?.scrollTo({ x: screenWidth, animated: true });
+                            }}
                             style={[styles.tab, view === 'list' && styles.activeTab]}
                         >
                             <Text style={[styles.tabText, view === 'list' && styles.activeTabText]}>List</Text>
@@ -462,10 +481,25 @@ export default function MeetingsScreen() {
 
             {loading ? (
                 <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                    <ActivityIndicator size="large" color={COLORS.primary} />
+                    <ActivityIndicator size="large" color={COLORS.brand} />
                 </View>
-            ) : view === 'calendar' ? (
-                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+            ) : (
+                <ScrollView
+                    ref={horizontalScrollRef}
+                    horizontal
+                    pagingEnabled
+                    showsHorizontalScrollIndicator={false}
+                    contentOffset={{ x: view === 'list' ? screenWidth : 0, y: 0 }}
+                    onMomentumScrollEnd={(e) => {
+                        const page = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
+                        const views: ('calendar' | 'list')[] = ['calendar', 'list'];
+                        if (views[page] && views[page] !== view) {
+                            setView(views[page]);
+                        }
+                    }}
+                >
+                    <View style={{ width: screenWidth, flex: 1 }}>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                     {/* Month & Year Selector */}
                     <View style={styles.monthSelector}>
                         <View style={styles.selectorGroup}>
@@ -477,7 +511,7 @@ export default function MeetingsScreen() {
                                 }}
                             >
                                 <Text style={styles.selectText}>{months[currentDate.getMonth()]}</Text>
-                                <MaterialIcons name="keyboard-arrow-down" size={18} color={COLORS.primary} />
+                                <Icon name="chevron-down-outline" size={18} color={COLORS.brand} />
                             </TouchableOpacity>
 
                             <TouchableOpacity
@@ -488,7 +522,7 @@ export default function MeetingsScreen() {
                                 }}
                             >
                                 <Text style={styles.selectText}>{currentDate.getFullYear()}</Text>
-                                <MaterialIcons name="keyboard-arrow-down" size={18} color={COLORS.primary} />
+                                <Icon name="chevron-down-outline" size={18} color={COLORS.brand} />
                             </TouchableOpacity>
                         </View>
 
@@ -504,10 +538,10 @@ export default function MeetingsScreen() {
                                 <Text style={styles.todayText}>Today</Text>
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.arrowBtn} onPress={() => changeDate(-1)}>
-                                <MaterialIcons name="chevron-left" size={24} color={COLORS.textSecondary} />
+                                <Icon name="chevron-back-outline" size={24} color={COLORS.textSecondary} />
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.arrowBtn} onPress={() => changeDate(1)}>
-                                <MaterialIcons name="chevron-right" size={24} color={COLORS.textSecondary} />
+                                <Icon name="chevron-forward-outline" size={24} color={COLORS.textSecondary} />
                             </TouchableOpacity>
                         </View>
 
@@ -520,7 +554,7 @@ export default function MeetingsScreen() {
                                             style={styles.dropdownItem}
                                             onPress={() => selectMonth(index)}
                                         >
-                                            <Text style={[styles.dropdownText, currentDate.getMonth() === index && { color: COLORS.primary, fontWeight: '700' }]}>{month}</Text>
+                                            <Text style={[styles.dropdownText, currentDate.getMonth() === index && { color: COLORS.brand, fontWeight: '700' }]}>{month}</Text>
                                         </TouchableOpacity>
                                     ))}
                                 </ScrollView>
@@ -536,7 +570,7 @@ export default function MeetingsScreen() {
                                             style={styles.dropdownItem}
                                             onPress={() => selectYear(year)}
                                         >
-                                            <Text style={[styles.dropdownText, currentDate.getFullYear() === year && { color: COLORS.primary, fontWeight: '700' }]}>{year}</Text>
+                                            <Text style={[styles.dropdownText, currentDate.getFullYear() === year && { color: COLORS.brand, fontWeight: '700' }]}>{year}</Text>
                                         </TouchableOpacity>
                                     ))}
                                 </ScrollView>
@@ -583,7 +617,7 @@ export default function MeetingsScreen() {
 
                     {/* Selected Full Date Display */}
                     <View style={styles.fullDateContainer}>
-                        <MaterialIcons name="event" size={18} color={COLORS.primary} />
+                        <Icon name="calendar-clear-outline" size={18} color={COLORS.brand} />
                         <Text style={styles.fullDateText}>{getFullDateString()}</Text>
                     </View>
 
@@ -597,7 +631,7 @@ export default function MeetingsScreen() {
                                     : `SCHEDULE FOR ${months[currentDate.getMonth()].toUpperCase()} ${selectedDate}`}
                             </Text>
                             <TouchableOpacity onPress={() => setFilterVisible(!filterVisible)}>
-                                <MaterialIcons name="tune" size={18} color={COLORS.muted} />
+                                <Icon name="options-outline" size={18} color={COLORS.muted} />
                             </TouchableOpacity>
                         </View>
                         <View style={styles.countBadge}>
@@ -615,8 +649,8 @@ export default function MeetingsScreen() {
                                             setFilterVisible(false);
                                         }}
                                     >
-                                        <Text style={[styles.filterMenuText, activeFilter === f && { color: COLORS.primary }]}>{f}</Text>
-                                        {activeFilter === f && <MaterialIcons name="check" size={16} color={COLORS.primary} />}
+                                        <Text style={[styles.filterMenuText, activeFilter === f && { color: COLORS.brand }]}>{f}</Text>
+                                        {activeFilter === f && <Icon name="checkmark-outline" size={16} color={COLORS.brand} />}
                                     </TouchableOpacity>
                                 ))}
                             </View>
@@ -635,9 +669,10 @@ export default function MeetingsScreen() {
                             <Text style={{ color: COLORS.muted }}>No meetings for this date</Text>
                         </View>
                     )}
-                </ScrollView>
-            ) : (
-                <FlatList
+                        </ScrollView>
+                    </View>
+                    <View style={{ width: screenWidth, flex: 1 }}>
+                        <FlatList
                     data={upcomingMeetings}
                     keyExtractor={(item) => item.id.toString()}
                     renderItem={({ item, index }) => {
@@ -660,18 +695,12 @@ export default function MeetingsScreen() {
                         <RefreshControl
                             refreshing={refreshing}
                             onRefresh={handleRefresh}
-                            colors={[COLORS.primary]}
+                            colors={[COLORS.brand]}
                         />
                     }
                     onEndReached={handleLoadMore}
                     onEndReachedThreshold={0.5}
-                    ListFooterComponent={
-                        loadingMore ? (
-                            <View style={{ padding: 20, alignItems: 'center' }}>
-                                <ActivityIndicator size="small" color={COLORS.primary} />
-                            </View>
-                        ) : null
-                    }
+                    ListFooterComponent={<View style={{ paddingBottom: 40 }} />}
                     ListEmptyComponent={
                         !loading ? (
                             <View style={{ padding: 20, alignItems: 'center' }}>
@@ -683,6 +712,8 @@ export default function MeetingsScreen() {
                     removeClippedSubviews={false}
                     contentContainerStyle={styles.listContainer}
                 />
+                    </View>
+                </ScrollView>
             )}
 
             <MeetingActionSheet
@@ -735,7 +766,8 @@ export default function MeetingsScreen() {
                 message={resultModal?.message}
                 onDismiss={() => setResultModal(null)}
             />
-        </SafeAreaView >
+        </SafeAreaView>
+        </LinearGradient>
     );
 }
 
@@ -745,7 +777,7 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.white,
     },
     header: {
-        backgroundColor: COLORS.white,
+        backgroundColor: 'transparent',
         borderBottomWidth: 1,
         borderBottomColor: COLORS.border,
     },
@@ -762,23 +794,26 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     iconBg: {
-        width: 36,
-        height: 36,
-        borderRadius: 10,
-        backgroundColor: COLORS.primaryLight,
+        width: 32,
+        height: 32,
+        borderRadius: 8,
+        backgroundColor: 'transparent',
         justifyContent: 'center',
         alignItems: 'center',
     },
     headerTitle: {
         fontSize: 20,
-        fontWeight: '700',
-        color: COLORS.slate[800],
+        fontWeight: '600',
+        color: '#1b1b1f',
     },
     headerRight: {
         flexDirection: 'row',
         gap: 8,
     },
     iconButton: {
+        padding: 6,
+    },
+    iconButtonHighlighted: {
         padding: 6,
     },
     notifDot: {
@@ -798,31 +833,35 @@ const styles = StyleSheet.create({
     },
     tabSwitcher: {
         flexDirection: 'row',
-        backgroundColor: COLORS.slate[100],
-        borderRadius: 14,
+        backgroundColor: COLORS.white,
+        borderRadius: 12,
         padding: 4,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: '#d1d5db',
+        shadowOpacity: 0,
+        elevation: 0,
     },
     tab: {
         flex: 1,
-        paddingVertical: 10,
+        paddingVertical: 7,
         alignItems: 'center',
-        borderRadius: 10,
+        borderRadius: 8,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'transparent',
     },
     activeTab: {
-        backgroundColor: COLORS.white,
-        shadowColor: COLORS.slate[900],
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-
+        backgroundColor: '#ffffff',
+        borderColor: '#d1d5db',
+        shadowOpacity: 0,
+        elevation: 0,
     },
     tabText: {
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: '600',
-        color: COLORS.textSecondary,
+        color: '#44464f',
     },
     activeTabText: {
-        color: COLORS.slate[800],
+        color: COLORS.brand,
     },
     scrollContent: {
         paddingBottom: 100,
@@ -853,7 +892,7 @@ const styles = StyleSheet.create({
     todayBtn: {
         paddingHorizontal: 12,
         paddingVertical: 6,
-        backgroundColor: COLORS.slate[100],
+        backgroundColor: COLORS.white,
         borderRadius: 8,
         marginRight: 4,
     },
@@ -878,7 +917,7 @@ const styles = StyleSheet.create({
     selectBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.primaryLight,
+        backgroundColor: COLORS.brandOverlay,
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 10,
@@ -887,7 +926,7 @@ const styles = StyleSheet.create({
     selectText: {
         fontSize: 14,
         fontWeight: '700',
-        color: COLORS.primary,
+        color: COLORS.brand,
     },
     dateColumn: {
         alignItems: 'center',
@@ -905,9 +944,14 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
+    activeTabBtn: {
+        backgroundColor: COLORS.white,
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
+    },
     activeDateCircle: {
-        backgroundColor: COLORS.primary,
-        shadowColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
+        shadowColor: COLORS.brand,
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.3,
         shadowRadius: 10,
@@ -937,7 +981,7 @@ const styles = StyleSheet.create({
         width: 3,
         height: 3,
         borderRadius: 1.5,
-        backgroundColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
         opacity: 0.5,
     },
     sectionHeader: {
@@ -954,7 +998,7 @@ const styles = StyleSheet.create({
         letterSpacing: 1.5,
     },
     countBadge: {
-        backgroundColor: '#EFF6FF',
+        backgroundColor: COLORS.white,
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 10,
@@ -962,7 +1006,7 @@ const styles = StyleSheet.create({
     countText: {
         fontSize: 10,
         fontWeight: '800',
-        color: COLORS.primary,
+        color: COLORS.brand,
     },
     card: {
         marginHorizontal: 20,
@@ -1003,7 +1047,7 @@ const styles = StyleSheet.create({
     timeTextBlue: {
         fontSize: 11,
         fontWeight: '800',
-        color: COLORS.primary,
+        color: COLORS.brand,
     },
     timeTextOrange: {
         fontSize: 11,
@@ -1023,7 +1067,7 @@ const styles = StyleSheet.create({
         marginBottom: 6,
     },
     liveBadge: {
-        backgroundColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
         paddingHorizontal: 8,
         paddingVertical: 2,
         borderRadius: 20,
@@ -1126,7 +1170,7 @@ const styles = StyleSheet.create({
     },
     primaryBtnBlue: {
         flex: 1,
-        backgroundColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
@@ -1214,8 +1258,8 @@ const styles = StyleSheet.create({
     dayTitle: {
         fontSize: 12,
         fontWeight: '800',
-        color: COLORS.primary,
-        backgroundColor: COLORS.slate[100],
+        color: COLORS.brand,
+        backgroundColor: COLORS.white,
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 8,
@@ -1354,11 +1398,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'stretch',
         marginHorizontal: 16,
-        borderRadius: 14,
-        marginBottom: 8,
-        backgroundColor: COLORS.white,
+        borderRadius: 16,
+        marginBottom: 12,
+        backgroundColor: '#ffffff',
         borderWidth: 1,
-        borderColor: COLORS.border,
+        borderColor: '#e5e7eb',
         overflow: 'hidden',
     },
     cardAccent: {
@@ -1367,17 +1411,17 @@ const styles = StyleSheet.create({
     moreOptionsBtn: {
         justifyContent: 'center',
         alignItems: 'center',
-        paddingHorizontal: 10,
+        paddingHorizontal: 12,
     },
     timeLabelDense: {
-        fontSize: 12,
-        fontWeight: '800',
+        fontSize: 14,
+        fontWeight: '600',
     },
     cardTitleDense: {
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: '700',
-        color: COLORS.slate[800],
-        marginBottom: 2,
+        color: '#1b1b1f',
+        marginBottom: 4,
     },
     infoRowDense: {
         flexDirection: 'row',
@@ -1408,12 +1452,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderRadius: 6,
-        backgroundColor: COLORS.primaryLight,
+        backgroundColor: COLORS.brandOverlay,
     },
     historyBtnText: {
         fontSize: 10,
         fontWeight: '700',
-        color: COLORS.primary,
+        color: COLORS.brand,
     },
     durationText: {
         fontSize: 10,

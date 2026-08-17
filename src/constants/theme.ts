@@ -1,6 +1,10 @@
 // Main Brand Colors
 export const COLORS = {
     // Primary Brand Colors
+    brand: '#e84c3a',        // Primary brand color
+    brandLight: '#FFF5F3',   // Light brand tint for backgrounds
+    brandOverlay: 'rgba(232, 76, 58, 0.1)', // 10% opacity overlay for active states
+    error: '#ba1a1a',        // Validation error color
     primary: '#1A237E',      // Navy - main brand color
     coral: '#FF5252',        // Coral - accent/action color
 
@@ -9,7 +13,7 @@ export const COLORS = {
     white: '#FFFFFF',
 
     // Text Colors
-    text: '#1A237E',         // Navy for primary text
+    text: '#1b1b1f',         // Navy for primary text
     textSecondary: '#64748B', // Slate for secondary text
 
     // Slate Palette (for UI elements)

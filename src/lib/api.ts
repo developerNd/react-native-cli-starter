@@ -119,6 +119,7 @@ export interface Lead {
     deal_value?: number;
     paid_amount?: number;
     closed_at?: string;
+    tags?: string[];
 }
 
 export interface Payment {
@@ -180,8 +181,11 @@ export interface CreateLeadDto {
     company?: string;
     title?: string;
     stage?: string;
-    status?: string;
+    status: 'Hot' | 'Warm' | 'Cold';
     source?: string;
+    city?: string;
+    profession?: string;
+    notes?: string;
 }
 
 export interface LeadsResponse {
@@ -211,7 +215,9 @@ export interface Meeting {
         id: number;
         name: string;
         phone: string;
+        email?: string;
     };
+    timezone?: string;
     user_id?: number | null;
     assigned_to?: {
         id: number;
@@ -294,7 +300,12 @@ export const login = async (email: string, password: string) => {
         }
         return response.data;
     } catch (error) {
-        console.error('[API] login() catch block hit. Passing to handleApiError...');
+        if (axios.isAxiosError(error) && error.response) {
+            const status = error.response.status;
+            if (status === 401 || status === 404 || status === 422) {
+                throw new Error('Invalid credentials');
+            }
+        }
         handleApiError(error);
     }
 };
@@ -377,6 +388,15 @@ export const createLead = async (data: CreateLeadDto) => {
     }
 };
 
+export const importLeads = async (data: { leads: Partial<Lead>[] }) => {
+    try {
+        const response = await api.post('/leads/import', data);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
 export const updateLead = async (id: number | string, data: Partial<Lead>) => {
     try {
         const response = await api.put(`/leads/${id}`, data);
@@ -390,6 +410,15 @@ export const deleteLead = async (id: number | string) => {
     try {
         await api.delete(`/leads/${id}`);
         return true;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const getLeadStats = async (period: 'week' | 'month' | 'year' = 'month'): Promise<LeadAnalytics | undefined> => {
+    try {
+        const response = await api.get('/leads/analytics', { params: { period } });
+        return response.data;
     } catch (error) {
         handleApiError(error);
     }
@@ -433,9 +462,11 @@ export const getMeetings = async (params?: any) => {
                     lead_id: booking.lead_id,
                     lead: {
                         id: booking.lead_id || 0,
-                        name: nameAnswer?.answer || 'Guest',
-                        phone: phoneAnswer?.answer || '',
+                        name: booking.lead?.name || nameAnswer?.answer || 'Guest',
+                        phone: booking.lead?.phone || phoneAnswer?.answer || '',
+                        email: booking.lead?.email || '',
                     },
+                    timezone: booking.timezone,
                     user_id: booking.user_id,
                     assigned_to: booking.user ? {
                         id: booking.user.id,
@@ -485,9 +516,11 @@ export const getMeetings = async (params?: any) => {
                     lead_id: booking.lead_id,
                     lead: {
                         id: booking.lead_id || 0,
-                        name: nameAnswer?.answer || 'Guest',
-                        phone: phoneAnswer?.answer || '',
+                        name: booking.lead?.name || nameAnswer?.answer || 'Guest',
+                        phone: booking.lead?.phone || phoneAnswer?.answer || '',
+                        email: booking.lead?.email || '',
                     },
+                    timezone: booking.timezone,
                     user_id: booking.user_id,
                     assigned_to: booking.user ? {
                         id: booking.user.id,

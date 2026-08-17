@@ -9,13 +9,14 @@ interface ScreenHeaderProps {
     showBack?: boolean;
     onBackPress?: () => void;
     rightElement?: React.ReactNode;
+    transparent?: boolean;
 }
 
-export const ScreenHeader = ({ title, showBack, onBackPress, rightElement }: ScreenHeaderProps) => {
+export const ScreenHeader = ({ title, showBack, onBackPress, rightElement, transparent }: ScreenHeaderProps) => {
     const navigation = useNavigation();
 
     return (
-        <View style={styles.header}>
+        <View style={[styles.header, transparent && { backgroundColor: 'transparent' }]}>
             <View style={styles.leftContainer}>
                 {showBack && (
                     <TouchableOpacity
@@ -72,7 +73,7 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 24,
-        fontWeight: '800',
+        fontWeight: '600',
         color: COLORS.text,
     },
     rightContainer: {

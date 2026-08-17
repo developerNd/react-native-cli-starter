@@ -5,6 +5,7 @@ import {
     FlatList,
     ScrollView,
     StyleSheet,
+    StatusBar,
     ActivityIndicator,
     Text,
     TextInput,
@@ -15,19 +16,22 @@ import {
 } from 'react-native';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import LinearGradient from 'react-native-linear-gradient';
 import { useAuth } from '../../contexts/AuthContext';
 import { AddLeadModal } from '../../components/AddLeadModal';
 import { BulkAssignModal } from '../../components/BulkAssignModal';
 import { FilterModal } from '../../components/FilterModal';
 import { ImportExportModal } from '../../components/ImportExportModal';
+import { DeleteLeadsModal } from '../../components/DeleteLeadsModal';
 import { LeadsDrawer } from '../../components/LeadsDrawer';
+import { SortLeadsDrawer, SortOption } from '../../components/SortLeadsDrawer';
 import { QuickActionModal } from '../../components/QuickActionModal';
 import { DealValueModal } from '../../components/DealValueModal';
 import { CustomAlert, AlertType } from '../../components/CustomAlert';
 import { Skeleton } from '../../components/common/Skeleton';
 import { BORDER_RADIUS, COLORS, SPACING } from '../../constants/theme';
 
-import { getLeads, createLead, updateLead, createPayment, Lead } from '../../lib/api';
+import { getLeads, createLead, updateLead, deleteLead, createPayment, Lead } from '../../lib/api';
 import { toCallablePhone } from '../../lib/phone';
 
 export default function LeadsScreen() {
@@ -43,6 +47,19 @@ export default function LeadsScreen() {
     });
     const [filterModalTarget, setFilterModalTarget] = useState<'status' | 'source' | 'assigned' | 'stage' | undefined>(undefined);
     const [drawerVisible, setDrawerVisible] = useState(false);
+    const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+
+    // Sort State
+    const [sortDrawerVisible, setSortDrawerVisible] = useState(false);
+    const [currentSort, setCurrentSort] = useState<SortOption>('newest');
+
+    const hasActiveFilters = 
+        !appliedFilters.status.includes('all') ||
+        !appliedFilters.source.includes('all') ||
+        !appliedFilters.assigned.includes('all') ||
+        !appliedFilters.stage.includes('all');
+
+    const hasActiveSort = currentSort !== 'newest';
 
     // New Modal States
     const [addLeadModalVisible, setAddLeadModalVisible] = useState(false);
@@ -81,6 +98,49 @@ export default function LeadsScreen() {
     const [hasMore, setHasMore] = useState(true);
     const [totalLeads, setTotalLeads] = useState(0);
 
+    const [selectedLeads, setSelectedLeads] = useState<number[]>([]);
+
+    const toggleLeadSelection = (leadId: number) => {
+        setSelectedLeads(prev =>
+            prev.includes(leadId) ? prev.filter(id => id !== leadId) : [...prev, leadId]
+        );
+    };
+
+    const selectAllLeads = () => {
+        if (selectedLeads.length === leads.length) {
+            setSelectedLeads([]);
+        } else {
+            setSelectedLeads(leads.map(l => l.id));
+        }
+    };
+
+    const sortLeadsLocally = (leadsList: Lead[], sort: SortOption) => {
+        const sorted = [...leadsList];
+        switch(sort) {
+            case 'newest':
+                return sorted.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+            case 'oldest':
+                return sorted.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+            case 'recent':
+                return sorted.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+            case 'az':
+                return sorted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+            case 'za':
+                return sorted.sort((a, b) => (b.name || '').localeCompare(a.name || ''));
+            case 'followup':
+                // Sort by last_contact ascending (oldest contact first so they get followed up on)
+                // Leads with no last_contact at all will appear at the top.
+                return sorted.sort((a, b) => {
+                    if (!a.last_contact && !b.last_contact) return 0;
+                    if (!a.last_contact) return -1;
+                    if (!b.last_contact) return 1;
+                    return new Date(a.last_contact).getTime() - new Date(b.last_contact).getTime();
+                });
+            default:
+                return sorted;
+        }
+    };
+
     const fetchLeads = async (pageNum: number = 1, shouldAppend: boolean = false) => {
         if (loadingMore) return;
 
@@ -91,12 +151,17 @@ export default function LeadsScreen() {
             // Interface with API using joined strings for multi-select filters
             const statusParam = appliedFilters.status.includes('all') ? undefined : appliedFilters.status.join(',');
             const stageParam = appliedFilters.stage.includes('all') ? undefined : appliedFilters.stage.join(',');
+            const sourceParam = appliedFilters.source.includes('all') ? undefined : appliedFilters.source.join(',');
+            const assignedParam = appliedFilters.assigned.includes('all') ? undefined : appliedFilters.assigned.join(',');
 
             const response = await getLeads({
                 search,
                 page: pageNum,
                 status: statusParam,
                 stage: stageParam,
+                source: sourceParam,
+                user_id: assignedParam,
+                sort_by: currentSort,
             });
 
             let newLeads: Lead[] = [];
@@ -120,10 +185,10 @@ export default function LeadsScreen() {
                 setLeads(prev => {
                     const existingIds = new Set(prev.map(l => l.id));
                     const uniqueNewLeads = newLeads.filter(l => !existingIds.has(l.id));
-                    return [...prev, ...uniqueNewLeads];
+                    return sortLeadsLocally([...prev, ...uniqueNewLeads], currentSort);
                 });
             } else {
-                setLeads(newLeads);
+                setLeads(sortLeadsLocally(newLeads, currentSort));
             }
 
             setHasMore(pageNum < totalPages);
@@ -147,7 +212,7 @@ export default function LeadsScreen() {
     React.useEffect(() => {
         setPage(1);
         fetchLeads(1, false);
-    }, [search, appliedFilters]);
+    }, [search, appliedFilters, currentSort]);
 
     const handleRefresh = () => {
         setRefreshing(true);
@@ -203,67 +268,68 @@ export default function LeadsScreen() {
     };
 
     const getStageStyle = (stage: string) => {
-        // Colors mapped from web app's defaultStages
         switch (stage) {
             case 'Lead':
             case 'New':
-                return { bg: '#DBEAFE', text: '#1E40AF', border: '#BFDBFE' }; // Blue-100/800
+                return { bg: 'transparent', text: '#2563EB', border: '#2563EB' }; // Blue
             case 'Appointment Booked':
-                return { bg: '#F3E8FF', text: '#6B21A8', border: '#E9D5FF' }; // Purple-100/800
+                return { bg: 'transparent', text: '#7C3AED', border: '#7C3AED' }; // Purple
             case 'Qualified':
-                return { bg: '#DCFCE7', text: '#166534', border: '#BBF7D0' }; // Green-100/800
+                return { bg: 'transparent', text: '#059669', border: '#059669' }; // Green
             case 'Disqualified':
-                return { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' }; // Red-100/800
+                return { bg: 'transparent', text: '#DC2626', border: '#DC2626' }; // Red
             case 'Not Connected':
-                return { bg: '#F3F4F6', text: '#1F2937', border: '#E5E7EB' }; // Gray-100/800
+                return { bg: 'transparent', text: '#475569', border: '#475569' }; // Slate
             case 'Deal Closed':
-                return { bg: '#D1FAE5', text: '#065F46', border: '#A7F3D0' }; // Emerald-100/800
+                return { bg: 'transparent', text: '#059669', border: '#059669' }; // Green
             case 'DNP':
-                return { bg: '#FFEDD5', text: '#9A3412', border: '#FED7AA' }; // Orange-100/800
+                return { bg: 'transparent', text: '#EA580C', border: '#EA580C' }; // Orange
             case 'Follow Up':
-                return { bg: '#CFFAFE', text: '#155E75', border: '#A5F3FC' }; // Cyan-100/800
+                return { bg: 'transparent', text: '#0D9488', border: '#0D9488' }; // Teal
             case 'Call Back':
-                return { bg: '#E0E7FF', text: '#3730A3', border: '#C7D2FE' }; // Indigo-100/800
+                return { bg: 'transparent', text: '#2563EB', border: '#2563EB' }; // Blue
             case 'Consultation':
-                return { bg: '#EDE9FE', text: '#5B21B6', border: '#DDD6FE' }; // Violet-100/800
+                return { bg: 'transparent', text: '#7C3AED', border: '#7C3AED' }; // Purple
             case 'Not Interested':
-                return { bg: '#FFE4E6', text: '#9F1239', border: '#FECDD3' }; // Rose-100/800
+                return { bg: 'transparent', text: '#DC2626', border: '#DC2626' }; // Red
             case 'Broadcast Done':
-                return { bg: '#CCFBF1', text: '#115E59', border: '#99F6E4' }; // Teal-100/800
+                return { bg: 'transparent', text: '#0D9488', border: '#0D9488' }; // Teal
             case 'Wrong Number':
-                return { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' }; // Red-100/800
+                return { bg: 'transparent', text: '#DC2626', border: '#DC2626' }; // Red
             case 'Payment Received':
-                return { bg: '#DCFCE7', text: '#166534', border: '#BBF7D0' }; // Green-100/800
+                return { bg: 'transparent', text: '#059669', border: '#059669' }; // Green
             default:
-                return { bg: '#F1F5F9', text: '#64748B', border: '#E2E8F0' }; // Slate (Default)
+                return { bg: 'transparent', text: '#475569', border: '#475569' }; // Slate
         }
     };
 
 
     const getTemperatureStyle = (status: string) => {
         switch (status) {
-            case 'Hot': return { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' }; // Red
-            case 'Warm': return { bg: '#FFEDD5', text: '#9A3412', border: '#FED7AA' }; // Orange
-            case 'Cold': return { bg: '#DBEAFE', text: '#1E40AF', border: '#BFDBFE' }; // Blue
-            default: return { bg: '#F1F5F9', text: '#64748B', border: '#E2E8F0' }; // Slate
+            case 'Hot': return { bg: 'transparent', text: '#DC2626', border: '#DC2626' };
+            case 'Warm': return { bg: 'transparent', text: '#EA580C', border: '#EA580C' };
+            case 'Cold': return { bg: 'transparent', text: '#2563EB', border: '#2563EB' };
+            default: return { bg: 'transparent', text: '#475569', border: '#475569' };
         }
     };
 
     const drawerMenuItems = [
         {
             id: 'add-lead',
-            icon: 'person-add' as const,
-            label: 'Add New Lead',
-            description: 'Create a new lead entry',
-            color: COLORS.primary,
+            icon: 'person-add',
+            label: 'Add Lead',
+            description: 'Manually add a new prospect',
+            iconBg: COLORS.brand,
+            color: '#ffffff',
             onPress: () => setAddLeadModalVisible(true),
         },
         {
             id: 'import-leads',
-            icon: 'upload-file' as const,
+            icon: 'upload',
             label: 'Import Leads',
-            description: 'Import from CSV or Excel',
-            color: COLORS.success,
+            description: 'Upload leads from CSV files',
+            iconBg: COLORS.brandOverlay,
+            color: COLORS.brand,
             onPress: () => {
                 setImportExportMode('import');
                 setImportExportModalVisible(true);
@@ -271,37 +337,33 @@ export default function LeadsScreen() {
         },
         {
             id: 'export-leads',
-            icon: 'download' as const,
+            icon: 'download',
             label: 'Export Leads',
-            description: 'Download leads data',
-            color: COLORS.coral,
+            description: 'Download your lead database',
+            iconBg: COLORS.brandOverlay,
+            color: COLORS.brand,
             onPress: () => {
                 setImportExportMode('export');
                 setImportExportModalVisible(true);
             },
         },
         {
-            id: 'bulk-assign',
-            icon: 'group-add' as const,
-            label: 'Bulk Assign',
-            description: 'Assign multiple leads',
-            color: '#8B5CF6',
-            onPress: () => setBulkAssignModalVisible(true),
-        },
-        {
             id: 'lead-reports',
-            icon: 'assessment' as const,
+            icon: 'assessment',
             label: 'Lead Reports',
             description: 'View analytics & insights',
-            color: '#F59E0B',
+            iconBg: COLORS.brandLight,
+            color: COLORS.brand,
             onPress: () => navigation.navigate('LeadReports'),
         },
         {
             id: 'settings',
-            icon: 'settings' as const,
+            icon: 'settings',
             label: 'Lead Settings',
             description: 'Configure lead preferences',
-            color: COLORS.slate[500],
+            iconBg: COLORS.brandLight,
+            color: '#44464f',
+            dividerAbove: true,
             onPress: () => navigation.navigate('Settings'),
         },
     ];
@@ -341,8 +403,15 @@ export default function LeadsScreen() {
         }
     };
 
-    const handleBulkAssign = (memberId: string) => {
-        showAlert('success', 'Success', 'Leads assigned successfully!');
+    const handleBulkAssign = async (memberId: number) => {
+        try {
+            await Promise.all(selectedLeads.map(id => updateLead(id, { user_id: memberId } as any)));
+            setSelectedLeads([]);
+            fetchLeads(1, false);
+            showAlert('success', 'Success', `${selectedLeads.length} leads assigned successfully!`);
+        } catch (error) {
+            showAlert('error', 'Error', 'Failed to assign some leads.');
+        }
     };
 
     const handleCall = (phone: string) => {
@@ -420,209 +489,241 @@ export default function LeadsScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+            <SafeAreaView style={{ flex: 1 }}>
+                <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
             {/* Header */}
             <View style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity style={styles.headerIcon} onPress={handleMenuPress}>
-                        <MaterialIcons name="menu" size={24} color={COLORS.textSecondary} />
-                    </TouchableOpacity>
-                    <View>
-                        <Text style={styles.headerTitle}>Leads ({totalLeads})</Text>
-                        <Text style={styles.headerSubtitle}>
-                            {loading ? 'Searching...' : `${leads.length} of ${totalLeads} Records`}
-                        </Text>
-                    </View>
-                    <TouchableOpacity style={styles.profileBtn} onPress={handleProfilePress}>
-                        <Image
-                            source={{ uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'U')}&background=1A237E&color=fff` }}
-                            style={{ width: '100%', height: '100%' }}
-                            resizeMode="cover"
-                        />
-                    </TouchableOpacity>
+                <View style={styles.headerLeft}>
+                    <Text style={styles.headerTitle}>Leads</Text>
+                    <Text style={styles.headerSubtitle}>{loading ? 'Searching...' : `${totalLeads} active leads`}</Text>
                 </View>
+                <TouchableOpacity style={styles.headerAddBtn} onPress={() => setAddLeadModalVisible(true)}>
+                    <MaterialIcons name="add" size={20} color="#ffffff" />
+                    <Text style={styles.headerAddBtnText}>New Lead</Text>
+                </TouchableOpacity>
+            </View>
 
-                {/* Search Bar */}
+            {/* Top Bar: Search + Pills + Tools */}
+            <View style={styles.topBar}>
+                {/* Search */}
                 <View style={styles.searchSection}>
-                    <View style={[styles.searchContainer, searchFocused && styles.searchContainerFocused]}>
-                        <MaterialIcons
-                            name="search"
-                            size={20}
-                            color={searchFocused ? COLORS.primary : COLORS.slate[400]}
-                            style={styles.searchIcon}
-                        />
+                    <View style={styles.searchContainer}>
+                        <MaterialIcons name="search" size={20} color="#44464f" style={styles.searchIcon} />
                         <TextInput
                             style={styles.searchInput}
                             placeholder="Search leads..."
-                            placeholderTextColor={COLORS.slate[400]}
+                            placeholderTextColor="#757680"
                             value={search}
                             onChangeText={setSearch}
-                            onFocus={() => setSearchFocused(true)}
-                            onBlur={() => setSearchFocused(false)}
-                            cursorColor={COLORS.primary}
-                            selectionColor={COLORS.primary}
                         />
                     </View>
-                    <TouchableOpacity style={styles.filterBtn} onPress={handleFilterPress}>
-                        <MaterialIcons name="tune" size={20} color={COLORS.textSecondary} />
-                    </TouchableOpacity>
                 </View>
 
-                {/* Quick Filters */}
-                {/* Quick Filters */}
-                <View style={styles.filterRow}>
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.filterChips}
-                        style={{ flex: 1 }}
-                    >
-                        <TouchableOpacity
-                            style={[
-                                styles.chip,
-                                !appliedFilters.status.includes('all') && styles.chipActive
-                            ]}
-                            onPress={() => handleQuickFilterPress('status')}
-                        >
-                            <Text style={[
-                                styles.chipText,
-                                !appliedFilters.status.includes('all') && styles.chipTextActive
-                            ]}>
-                                Status{(!appliedFilters.status.includes('all') ? `: ${appliedFilters.status.length}` : '')}
-                            </Text>
-                            <MaterialIcons
-                                name="expand-more"
-                                size={14}
-                                color={!appliedFilters.status.includes('all') ? COLORS.primary : COLORS.textSecondary}
-                            />
-                        </TouchableOpacity>
+                {/* Stage Filter Pills */}
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.stageScroll}
+                    contentContainerStyle={styles.stageScrollContent}
+                >
+                    {['all', 'Lead', 'Appointment Booked', 'Qualified', 'Disqualified', 'Not Connected', 'Deal Closed', 'DNP', 'Follow Up', 'Call Back', 'Consultation', 'Not Interested', 'Broadcast Done', 'Wrong Number', 'Payment Received'].map(stage => {
+                        const isActive = appliedFilters.stage.includes(stage) || (stage === 'all' && appliedFilters.stage.includes('all'));
+                        return (
+                            <TouchableOpacity
+                                key={stage}
+                                style={[styles.stagePill, isActive ? styles.stagePillActive : styles.stagePillInactive]}
+                                onPress={() => {
+                                    setAppliedFilters(prev => ({ ...prev, stage: [stage] }));
+                                }}
+                            >
+                                <Text
+                                    style={[styles.stagePillText, isActive ? styles.stagePillTextActive : styles.stagePillTextInactive]}
+                                    numberOfLines={1}
+                                >
+                                    {stage === 'all' ? 'All' : stage}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
 
-                        <TouchableOpacity
-                            style={[
-                                styles.chip,
-                                !appliedFilters.stage.includes('all') && styles.chipActive
-                            ]}
-                            onPress={() => handleQuickFilterPress('stage')}
-                        >
-                            <Text style={[
-                                styles.chipText,
-                                !appliedFilters.stage.includes('all') && styles.chipTextActive
-                            ]}>
-                                Stage{(!appliedFilters.stage.includes('all') ? `: ${appliedFilters.stage.length}` : '')}
-                            </Text>
-                            <MaterialIcons
-                                name="expand-more"
-                                size={14}
-                                color={!appliedFilters.stage.includes('all') ? COLORS.primary : COLORS.textSecondary}
-                            />
-                        </TouchableOpacity>
-                    </ScrollView>
+                <View style={styles.toolsRow}>
+                    {selectedLeads.length > 0 ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0, paddingRight: 8 }}>
+                            <TouchableOpacity onPress={() => setSelectedLeads([])}>
+                                <MaterialIcons name="close" size={20} color="#44464f" />
+                            </TouchableOpacity>
+                            <Text style={styles.showingText}>{selectedLeads.length}</Text>
+                        </View>
+                    ) : (
+                        <Text style={styles.showingText}>{leads.length} leads</Text>
+                    )}
+                    
+                    <View style={[styles.toolsActions, { flex: 1, justifyContent: 'flex-end' }]}>
+                        {selectedLeads.length > 0 ? (
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 4 }}>
+                                <TouchableOpacity onPress={selectAllLeads} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                                    <MaterialIcons name="select-all" size={20} color="#44464f" />
+                                    <Text style={{ fontSize: 13, color: '#44464f' }}>All</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity onPress={() => setBulkAssignModalVisible(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                                    <MaterialIcons name="group-add" size={20} color={COLORS.brand} />
+                                    <Text style={{ fontSize: 13, color: COLORS.brand }}>Assign</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity onPress={() => {
+                                    setImportExportMode('export');
+                                    setImportExportModalVisible(true);
+                                }} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                                    <MaterialIcons name="download" size={20} color={COLORS.brand} />
+                                    <Text style={{ fontSize: 13, color: COLORS.brand }}>Export</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity onPress={() => {
+                                    setDeleteModalVisible(true);
+                                }} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                                    <MaterialIcons name="delete" size={20} color="#DC2626" />
+                                    <Text style={{ fontSize: 13, color: '#DC2626' }}>Delete</Text>
+                                </TouchableOpacity>
+                            </ScrollView>
+                        ) : (
+                            <>
+                                {/* Filter Button Group */}
+                                <View style={styles.toolBtnWrap}>
+                                    <TouchableOpacity style={styles.toolBtn} onPress={() => setFilterModalVisible(true)}>
+                                        <View style={styles.toolIconWrap}>
+                                            <MaterialIcons name="filter-list" size={18} color={hasActiveFilters ? COLORS.brand : "#44464f"} />
+                                            {hasActiveFilters && <View style={styles.activeDot} />}
+                                        </View>
+                                        <Text style={[styles.toolBtnText, hasActiveFilters && styles.toolBtnTextActive]}>Filter</Text>
+                                    </TouchableOpacity>
+                                    {hasActiveFilters && (
+                                        <TouchableOpacity 
+                                            style={styles.clearQuickBtn}
+                                            onPress={() => setAppliedFilters({ status: ['all'], source: ['all'], assigned: ['all'], stage: ['all'] })}
+                                        >
+                                            <MaterialIcons name="close" size={14} color={COLORS.brand} />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+
+                                {/* Sort Button Group */}
+                                <View style={styles.toolBtnWrap}>
+                                    <TouchableOpacity style={styles.toolBtn} onPress={() => setSortDrawerVisible(true)}>
+                                        <View style={styles.toolIconWrap}>
+                                            <MaterialIcons name="sort" size={18} color={hasActiveSort ? COLORS.brand : "#44464f"} />
+                                            {hasActiveSort && <View style={styles.activeDot} />}
+                                        </View>
+                                        <Text style={[styles.toolBtnText, hasActiveSort && styles.toolBtnTextActive]}>Sort</Text>
+                                    </TouchableOpacity>
+                                    {hasActiveSort && (
+                                        <TouchableOpacity 
+                                            style={styles.clearQuickBtn}
+                                            onPress={() => setCurrentSort('newest')}
+                                        >
+                                            <MaterialIcons name="close" size={14} color={COLORS.brand} />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+
+                                {/* More Actions Button */}
+                                <TouchableOpacity style={styles.moreBtn} onPress={() => setDrawerVisible(true)}>
+                                    <Text style={styles.moreBtnText}>More</Text>
+                                    <MaterialIcons name="arrow-drop-down" size={18} color="#44464f" />
+                                </TouchableOpacity>
+                            </>
+                        )}
+                    </View>
                 </View>
             </View>
 
             {/* Lead List */}
-            {loading ? (
-                <ScrollView contentContainerStyle={styles.listContent}>
-                    {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-                        <View key={i}>
-                            <View style={[styles.leadRow, { gap: 8 }]}>
-                                <Skeleton width="55%" height={15} />
-                                <Skeleton width="35%" height={11} />
-                                <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
-                                    <Skeleton width={55} height={20} borderRadius={6} />
-                                    <Skeleton width={70} height={20} borderRadius={6} />
+            <View style={styles.mainContent}>
+                {loading ? (
+                    <View style={{ padding: 20 }}>
+                        <ActivityIndicator size="large" color={COLORS.brand} />
+                    </View>
+                ) : (
+                    <FlatList
+                        data={leads}
+                        keyExtractor={(item: Lead) => item.id.toString()}
+                        contentContainerStyle={styles.listContent}
+                        showsVerticalScrollIndicator={false}
+                        refreshing={refreshing}
+                        onRefresh={handleRefresh}
+                        onEndReached={handleLoadMore}
+                        onEndReachedThreshold={0.5}
+                        ListFooterComponent={
+                            loadingMore ? (
+                                <View style={{ padding: 20 }}>
+                                    <ActivityIndicator size="small" color={COLORS.brand} />
                                 </View>
+                            ) : null
+                        }
+                        ListEmptyComponent={
+                            <View style={{ padding: 20, alignItems: 'center' }}>
+                                <Text style={{ color: '#44464f' }}>No leads found</Text>
                             </View>
-                            {i < 7 && <View style={styles.separator} />}
-                        </View>
-                    ))}
-                </ScrollView>
-            ) : (
-                <FlatList
-                    data={leads}
-                    keyExtractor={(item: Lead) => item.id.toString()}
-                    contentContainerStyle={styles.listContent}
-                    showsVerticalScrollIndicator={false}
-                    refreshing={refreshing}
-                    onRefresh={handleRefresh}
-                    onEndReached={handleLoadMore}
-                    onEndReachedThreshold={0.5}
-                    ListFooterComponent={
-                        loadingMore ? (
-                            <View style={{ padding: 20 }}>
-                                <ActivityIndicator size="small" color={COLORS.primary} />
-                            </View>
-                        ) : null
-                    }
-                    ListEmptyComponent={
-                        <View style={{ padding: 20, alignItems: 'center' }}>
-                            <Text style={{ color: COLORS.textSecondary }}>No leads found</Text>
-                        </View>
-                    }
-                    renderItem={({ item: lead }: { item: Lead }) => {
-                        const stageStyle = getStageStyle(lead.stage || 'New');
-                        const tempStyle = getTemperatureStyle(lead.status || 'Warm');
-
-                        return (
-                            <TouchableOpacity
-                                style={styles.leadRow}
-                                onPress={() => navigation.navigate('LeadProfile', { id: lead.id })}
-                                activeOpacity={0.6}
-                            >
-                                {/* Left: name + meta */}
-                                <View style={styles.leadInfo}>
-                                    <View style={styles.nameHeader}>
-                                        <Text style={styles.leadName} numberOfLines={1}>{lead.name}</Text>
-                                        <View style={styles.headerActions}>
-                                            <TouchableOpacity
-                                                style={[styles.miniActionBtn, { backgroundColor: '#F0FDF4' }]}
-                                                onPress={() => handleWhatsApp(lead.phone)}
-                                            >
-                                                <FontAwesome name="whatsapp" size={14} color="#16A34A" />
+                        }
+                        renderItem={({ item: lead }: { item: Lead }) => {
+                            const stageStyle = getStageStyle(lead.stage || 'New');
+                            const isSelected = selectedLeads.includes(lead.id);
+                            return (
+                                <TouchableOpacity
+                                    style={[styles.leadCard, isSelected && { borderColor: COLORS.brand, borderWidth: 2 }]}
+                                    onPress={() => {
+                                        if (selectedLeads.length > 0) {
+                                            toggleLeadSelection(lead.id);
+                                        } else {
+                                            navigation.navigate('LeadProfile', { id: lead.id });
+                                        }
+                                    }}
+                                    onLongPress={() => toggleLeadSelection(lead.id)}
+                                    activeOpacity={0.7}
+                                >
+                                    <View style={styles.leadCardTop}>
+                                        <View style={styles.leadCardHeader}>
+                                            <Text style={styles.leadCardName}>{lead.name}</Text>
+                                            <View style={styles.leadCardDetails}>
+                                                <Text style={styles.leadCardSource}>{lead.phone || 'No Phone'}</Text>
+                                                <View style={styles.leadCardMetaRow}>
+                                                    <View style={styles.leadCardMetaItem}>
+                                                        <MaterialIcons name="work" size={14} color="#44464f" />
+                                                        <Text style={styles.leadCardMetaText}>{lead.profession || 'Professional'}</Text>
+                                                    </View>
+                                                    <View style={styles.leadCardMetaItem}>
+                                                        <MaterialIcons name="location-on" size={14} color="#44464f" />
+                                                        <Text style={styles.leadCardMetaText}>{lead.city || 'Location N/A'}</Text>
+                                                    </View>
+                                                </View>
+                                            </View>
+                                        </View>
+                                        <View style={[styles.stageBadge, { backgroundColor: stageStyle.bg, borderColor: stageStyle.border }]}>
+                                            <Text style={[styles.stageBadgeText, { color: stageStyle.text }]}>{(lead.stage || 'New')}</Text>
+                                        </View>
+                                    </View>
+                                    
+                                    <View style={styles.leadCardBottom}>
+                                        <Text style={styles.leadCardDate}>{formatDateWithTime(lead.created_at || '')}</Text>
+                                        <View style={styles.leadCardActions}>
+                                            <TouchableOpacity style={styles.leadCardActionBtn} onPress={() => handleQuickAction(lead)}>
+                                                <MaterialIcons name="edit" size={18} color="#000000" />
                                             </TouchableOpacity>
-                                            <TouchableOpacity
-                                                style={[styles.miniActionBtn, { backgroundColor: '#EFF6FF' }]}
-                                                onPress={() => handleCall(lead.phone)}
-                                            >
-                                                <MaterialIcons name="call" size={14} color="#2563EB" />
+                                            <TouchableOpacity style={styles.leadCardActionBtn} onPress={() => handleWhatsApp(lead.phone)}>
+                                                <FontAwesome name="whatsapp" size={18} color="#000000" />
                                             </TouchableOpacity>
-                                            <TouchableOpacity
-                                                style={[styles.miniActionBtn, { backgroundColor: '#F8FAFC' }]}
-                                                onPress={() => handleQuickAction(lead)}
-                                            >
-                                                <MaterialIcons name="more-vert" size={14} color={COLORS.textSecondary} />
+                                            <TouchableOpacity style={styles.leadCardActionBtn} onPress={() => handleCall(lead.phone)}>
+                                                <MaterialIcons name="call" size={18} color="#000000" />
                                             </TouchableOpacity>
                                         </View>
                                     </View>
+                                </TouchableOpacity>
+                            );
+                        }}
+                    />
+                )}
+            </View>
 
-                                    <View style={styles.leadSourceRow}>
-                                        <MaterialIcons name="work-outline" size={12} color={COLORS.slate[400]} />
-                                        <Text style={styles.leadTitle} numberOfLines={1}>{lead.profession || 'Professional'}</Text>
-                                        <View style={styles.metaDivider} />
-                                        <MaterialIcons name="place" size={12} color={COLORS.slate[400]} />
-                                        <Text style={styles.leadTitle} numberOfLines={1}>{lead.city || 'Location N/A'}</Text>
-                                    </View>
 
-                                    <View style={styles.badgeRow}>
-                                        <View style={[styles.statusBadge, { backgroundColor: tempStyle.bg, borderColor: tempStyle.border }]}>
-                                            <View style={[styles.dot, { backgroundColor: tempStyle.text }]} />
-                                            <Text style={[styles.statusText, { color: tempStyle.text }]}>{(lead.status || 'Warm').toUpperCase()}</Text>
-                                        </View>
-                                        <View style={[styles.statusBadge, { backgroundColor: stageStyle.bg, borderColor: stageStyle.border }]}>
-                                            <Text style={[styles.statusText, { color: stageStyle.text }]}>{(lead.stage || 'New').toUpperCase()}</Text>
-                                        </View>
-                                        <View style={{ flex: 1 }} />
-                                        {lead.created_at && (
-                                            <Text style={styles.updatedText}>{formatDateWithTime(lead.created_at)}</Text>
-                                        )}
-                                    </View>
-                                </View>
-                            </TouchableOpacity>
-                        );
-                    }}
-                    ItemSeparatorComponent={() => <View style={styles.separator} />}
-                />
-            )}
 
             {/* Filter Modal */}
             <FilterModal
@@ -631,6 +732,14 @@ export default function LeadsScreen() {
                 onApply={handleApplyFilters}
                 initialFilters={appliedFilters}
                 targetSection={filterModalTarget}
+            />
+
+            {/* Sort Leads Drawer */}
+            <SortLeadsDrawer
+                visible={sortDrawerVisible}
+                onClose={() => setSortDrawerVisible(false)}
+                currentSort={currentSort}
+                onApplySort={(sort) => setCurrentSort(sort)}
             />
 
             {/* Leads Drawer Menu */}
@@ -653,6 +762,8 @@ export default function LeadsScreen() {
                 onClose={() => setImportExportModalVisible(false)}
                 mode={importExportMode}
                 onAlert={(type, title, message) => showAlert(type, title, message)}
+                dataToExport={selectedLeads.length > 0 ? selectedLeads.map(id => leads.find(l => l.id == id)).filter(Boolean) : leads}
+                onImportSuccess={() => fetchLeads(1, false)}
             />
 
             {/* Bulk Assign Modal */}
@@ -661,6 +772,25 @@ export default function LeadsScreen() {
                 onClose={() => setBulkAssignModalVisible(false)}
                 onAssign={handleBulkAssign}
                 onAlert={(type, title, message) => showAlert(type, title, message)}
+                selectedCount={selectedLeads.length}
+                currentAssignees={Array.from(new Set(leads.filter(l => selectedLeads.includes(l.id)).map(l => Number(l.user_id)).filter(id => !isNaN(id) && id !== 0)))}
+            />
+
+            {/* Delete Leads Modal */}
+            <DeleteLeadsModal
+                visible={deleteModalVisible}
+                onClose={() => setDeleteModalVisible(false)}
+                count={selectedLeads.length}
+                onDelete={async () => {
+                    try {
+                        await Promise.all(selectedLeads.map(id => deleteLead(id)));
+                        setSelectedLeads([]);
+                        fetchLeads(1, false);
+                        showAlert('success', 'Deleted', 'Selected leads have been deleted.');
+                    } catch (error) {
+                        showAlert('error', 'Error', 'Failed to delete some leads.');
+                    }
+                }}
             />
 
             {/* Quick Action Modal */}
@@ -687,217 +817,286 @@ export default function LeadsScreen() {
                 onClose={() => setAlertVisible(false)}
                 onConfirm={alertOnConfirm}
             />
-        </SafeAreaView>
+            </SafeAreaView>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.white,
     },
     header: {
-        backgroundColor: COLORS.white,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
-    },
-    headerTop: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: SPACING.lg,
-        paddingVertical: SPACING.md,
+        paddingHorizontal: 20,
+        height: 64,
+        backgroundColor: 'transparent',
     },
-    headerIcon: {
-        width: 40,
+    headerAddBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 20,
+        backgroundColor: COLORS.brand,
+    },
+    headerAddBtnText: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#ffffff',
+    },
+    headerLeft: {
         alignItems: 'flex-start',
     },
     headerTitle: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: COLORS.text,
-        letterSpacing: -0.5,
-        textAlign: 'center',
+        fontSize: 24,
+        fontWeight: 'bold',
+        color: '#000000',
+        lineHeight: 28,
     },
     headerSubtitle: {
         fontSize: 11,
-        color: COLORS.textSecondary,
-        fontWeight: '600',
-        textAlign: 'center',
+        color: '#44464f',
     },
-    profileBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: COLORS.slate[100],
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        justifyContent: 'center',
-        alignItems: 'center',
-        overflow: 'hidden',
+    topBar: {
+        backgroundColor: 'transparent',
+        paddingTop: 12,
+        paddingBottom: 4,
+    },
+    mainContent: {
+        flex: 1,
+        paddingTop: 8,
     },
     searchSection: {
-        flexDirection: 'row',
-        paddingHorizontal: SPACING.lg,
-        paddingBottom: SPACING.md,
-        gap: SPACING.sm,
+        marginBottom: 12,
+        paddingHorizontal: 20,
     },
     searchContainer: {
-        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.slate[100],
-        borderRadius: BORDER_RADIUS.lg,
-        paddingHorizontal: SPACING.md,
+        backgroundColor: '#ffffff',
+        borderRadius: 24,
         height: 44,
-        borderWidth: 1.5,
-        borderColor: 'transparent',
-    },
-    searchContainerFocused: {
-        borderColor: COLORS.primary,
-        backgroundColor: COLORS.white,
+        paddingHorizontal: 16,
+        borderWidth: 1,
+        borderColor: '#e5e7eb',
     },
     searchIcon: {
-        marginRight: SPACING.sm,
+        marginRight: 8,
     },
     searchInput: {
         flex: 1,
         fontSize: 14,
-        fontWeight: '500',
-        color: COLORS.text,
+        color: '#1b1b1f',
     },
-    filterBtn: {
-        width: 48,
-        height: 48,
-        borderRadius: BORDER_RADIUS.lg,
-        backgroundColor: COLORS.white,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-
-        justifyContent: 'center',
-        alignItems: 'center',
+    stageScroll: {
+        marginBottom: 20,
     },
-    filterRow: {
+    stageScrollContent: {
+        paddingHorizontal: 20,
+        paddingVertical: 4,
+        gap: 8,
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: SPACING.lg,
-        paddingBottom: SPACING.md,
     },
-    filterChips: {
-        gap: SPACING.sm,
+    stagePill: {
+        paddingHorizontal: 18,
+        paddingVertical: 8,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        flexShrink: 0,
+        flexGrow: 0,
     },
-    chip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        height: 36,
-        paddingHorizontal: SPACING.lg,
-        borderRadius: 18,
-        backgroundColor: COLORS.white,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        gap: 4,
+    stagePillActive: {
+        backgroundColor: COLORS.brand,
+        borderColor: COLORS.brand,
     },
-    chipActive: {
-        backgroundColor: COLORS.primary,
-        borderColor: COLORS.primary,
+    stagePillInactive: {
+        backgroundColor: '#ffffff',
+        borderColor: '#d1d5db',
     },
-    chipText: {
-        fontSize: 11,
+    stagePillText: {
+        fontSize: 13,
         fontWeight: '600',
-        color: COLORS.textSecondary,
+        flexShrink: 0,
     },
-    chipTextActive: {
-        color: COLORS.white,
+    stagePillTextActive: {
+        color: '#ffffff',
     },
-    listContent: {
-        paddingBottom: 100,
+    stagePillTextInactive: {
+        color: '#6b7280',
     },
-    leadRow: {
-        backgroundColor: COLORS.white,
-        paddingHorizontal: SPACING.lg,
-        paddingVertical: SPACING.md,
-    },
-    separator: {
-        height: 1,
-        backgroundColor: COLORS.border,
-        marginHorizontal: SPACING.lg,
-    },
-    nameHeader: {
+    toolsRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 4,
+        marginBottom: 12,
+        paddingHorizontal: 20,
     },
-    headerActions: {
+    showingText: {
+        fontSize: 14,
+        fontWeight: '500',
+        color: '#44464f',
+    },
+    toolsActions: {
         flexDirection: 'row',
-        gap: 6,
+        gap: 16,
     },
-    miniActionBtn: {
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        justifyContent: 'center',
+    toolBtnWrap: {
+        flexDirection: 'row',
         alignItems: 'center',
     },
-    leadInfo: {
-        flex: 1,
+    moreBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+        borderWidth: 1,
+        borderColor: '#e5e7eb',
+        borderRadius: 100,
+        paddingHorizontal: 12, // slightly reduced padding since the icon takes space
+        paddingVertical: 6,
+        backgroundColor: '#FFFFFF',
     },
-    leadName: {
-        fontSize: 15,
+    moreBtnText: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#44464f',
+    },
+    toolBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+    },
+    clearQuickBtn: {
+        padding: 4,
+        marginLeft: 2,
+    },
+    toolBtnText: {
+        fontSize: 14,
+        fontWeight: '500',
+        color: '#44464f',
+    },
+    toolBtnTextActive: {
+        color: COLORS.brand,
+        fontWeight: '600',
+    },
+    toolIconWrap: {
+        position: 'relative',
+    },
+    activeDot: {
+        position: 'absolute',
+        top: -2,
+        right: -2,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: '#ba1a1a',
+        borderWidth: 1.5,
+        borderColor: '#ffffff',
+    },
+    listContent: {
+        paddingBottom: 100,
+        gap: 16,
+        paddingHorizontal: 20,
+    },
+    leadCard: {
+        backgroundColor: '#ffffff',
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: '#e5e7eb',
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+    },
+    leadCardTop: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        marginBottom: 4,
+    },
+    leadCardHeader: {
+        flex: 1,
+        marginRight: 16,
+    },
+    leadCardName: {
+        fontSize: 16,
         fontWeight: '700',
-        color: COLORS.slate[800],
-        flex: 1,
-        marginRight: 8,
+        color: '#1b1b1f',
+        marginBottom: 2,
     },
-    leadSourceRow: {
+    leadCardDetails: {
+        gap: 1,
+    },
+    leadCardSource: {
+        fontSize: 12,
+        color: '#757680',
+    },
+    leadCardMetaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        marginTop: 2,
+    },
+    leadCardMetaItem: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        marginBottom: 8,
     },
-    metaDivider: {
-        width: 3,
-        height: 3,
-        borderRadius: 1.5,
-        backgroundColor: COLORS.slate[300],
-        marginHorizontal: 4,
+    leadCardMetaText: {
+        fontSize: 12,
+        color: '#44464f',
     },
-    leadTitle: {
-        fontSize: 11,
-        color: COLORS.slate[400],
-        fontWeight: '600',
-        textTransform: 'uppercase',
-        letterSpacing: 0.3,
-    },
-    badgeRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        flexWrap: 'nowrap',
-    },
-    dot: {
-        width: 6,
-        height: 6,
-        borderRadius: 3,
-        marginRight: 4,
-    },
-    statusBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
+    stageBadge: {
         paddingHorizontal: 8,
         paddingVertical: 3,
-        borderRadius: 6,
+        borderRadius: 20,
         borderWidth: 1,
+        flexShrink: 1,
     },
-    statusText: {
+    stageBadgeText: {
         fontSize: 10,
-        fontWeight: '800',
-        letterSpacing: 0.2,
-    },
-    updatedText: {
-        fontSize: 10,
-        color: COLORS.muted,
         fontWeight: '600',
-        marginLeft: 'auto',
+        letterSpacing: 0.1,
+    },
+    leadCardBottom: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingTop: 8,
+        marginTop: 6,
+        borderTopWidth: 1,
+        borderTopColor: '#f0f0f0',
+    },
+    leadCardDate: {
+        fontSize: 12,
+        fontWeight: '500',
+        color: '#757680',
+    },
+    leadCardActions: {
+        flexDirection: 'row',
+        gap: 16,
+    },
+    leadCardActionBtn: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#e5e7eb',
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#FFFFFF',
+    },
+    fab: {
+        position: 'absolute',
+        bottom: 24,
+        right: 20,
+        width: 56,
+        height: 56,
+        borderRadius: 28,
+        backgroundColor: COLORS.brand,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
 });

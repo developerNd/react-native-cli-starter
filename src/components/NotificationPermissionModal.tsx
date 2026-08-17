@@ -10,9 +10,9 @@ import {
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { COLORS, BORDER_RADIUS, SPACING, FONT_WEIGHTS } from '../constants/theme';
 import { authEvents } from '../lib/authEvents';
 import { NotificationService } from '../lib/notifications';
+import { COLORS, BORDER_RADIUS, FONT_SIZES, FONT_WEIGHTS } from '../constants/theme';
 
 const { width } = Dimensions.get('window');
 
@@ -20,13 +20,10 @@ export const NOTIFICATION_PROMPT_SHOWN_KEY = 'notificationPermissionPrompted';
 
 export const NotificationPermissionModal = () => {
     const [visible, setVisible] = useState(false);
-    // True when opened manually from Notification Settings (bypasses the "only once" gate
-    // and falls back to system Settings if the OS won't show a prompt / permission is hard-denied).
     const [manualTrigger, setManualTrigger] = useState(false);
-    // True when notifications are already authorized — switches the modal to "disable" mode.
     const [granted, setGranted] = useState(false);
     const fadeAnim = useRef(new Animated.Value(0)).current;
-    const scaleAnim = useRef(new Animated.Value(0.9)).current;
+    const scaleAnim = useRef(new Animated.Value(0.95)).current;
 
     useEffect(() => {
         const unsubscribe = authEvents.onNotificationPermissionPrompt(async (force) => {
@@ -39,7 +36,6 @@ export const NotificationPermissionModal = () => {
             const isGranted = NotificationService.isGranted(status);
 
             if (!force && isGranted) {
-                // Auto-prompt with nothing to ask (already granted) — just mark as done, no modal.
                 AsyncStorage.setItem(NOTIFICATION_PROMPT_SHOWN_KEY, 'true').catch(() => {});
                 return;
             }
@@ -51,12 +47,13 @@ export const NotificationPermissionModal = () => {
                 Animated.parallel([
                     Animated.timing(fadeAnim, {
                         toValue: 1,
-                        duration: 300,
+                        duration: 250,
                         useNativeDriver: true,
                     }),
                     Animated.spring(scaleAnim, {
                         toValue: 1,
                         friction: 8,
+                        tension: 100,
                         useNativeDriver: true,
                     })
                 ]).start();
@@ -74,7 +71,7 @@ export const NotificationPermissionModal = () => {
                 useNativeDriver: true,
             }),
             Animated.timing(scaleAnim, {
-                toValue: 0.9,
+                toValue: 0.95,
                 duration: 200,
                 useNativeDriver: true,
             })
@@ -87,7 +84,6 @@ export const NotificationPermissionModal = () => {
     const handlePrimary = () => {
         close(async () => {
             if (granted) {
-                // Apps can't revoke their own notification permission — only OS Settings can.
                 await NotificationService.openNotificationSettings();
                 return;
             }
@@ -100,8 +96,6 @@ export const NotificationPermissionModal = () => {
             const status = await NotificationService.checkPermission();
             authEvents.emitPermissionResult(status);
 
-            // Android 10-12 (no in-app grant path) or Android 13+ permanently denied:
-            // the OS can't be asked again from here — send the user to Settings.
             if (!NotificationService.isGranted(status)) {
                 await NotificationService.openNotificationSettings();
             }
@@ -130,22 +124,22 @@ export const NotificationPermissionModal = () => {
                     styles.content,
                     { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }
                 ]}>
-                    <View style={styles.iconWrapper}>
-                        <MaterialIcons name="notifications-active" size={40} color={COLORS.primary} />
-                    </View>
-
                     <Text style={styles.title}>{granted ? 'Notifications are on' : 'Enable Notifications'}</Text>
                     <Text style={styles.message}>
                         {granted ? 'Turn off anytime in system settings.' : 'Get alerts for new leads and meetings.'}
                     </Text>
 
                     <View style={styles.footer}>
-                        <TouchableOpacity style={styles.enableBtn} onPress={handlePrimary}>
-                            <Text style={styles.enableText}>{granted ? 'Disable' : 'Enable Notifications'}</Text>
-                        </TouchableOpacity>
-
                         <TouchableOpacity style={styles.dismissBtn} onPress={handleSecondary}>
                             <Text style={styles.dismissText}>{granted ? 'Close' : 'Not Now'}</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity 
+                            style={[styles.enableBtn, granted && { backgroundColor: COLORS.danger }]} 
+                            onPress={handlePrimary}
+                            activeOpacity={0.8}
+                        >
+                            <Text style={styles.enableText}>{granted ? 'Disable' : 'Enable'}</Text>
                         </TouchableOpacity>
                     </View>
                 </Animated.View>
@@ -157,83 +151,68 @@ export const NotificationPermissionModal = () => {
 const styles = StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(15, 23, 42, 0.8)',
+        backgroundColor: 'rgba(15, 23, 42, 0.6)',
         justifyContent: 'center',
         alignItems: 'center',
-        padding: SPACING.lg,
+        padding: 24,
     },
     content: {
         backgroundColor: COLORS.white,
-        borderRadius: BORDER_RADIUS.xxl,
-        width: width * 0.88,
-        padding: SPACING.xl,
-        alignItems: 'center',
+        borderRadius: BORDER_RADIUS.xl,
+        width: width * 0.85,
+        padding: 24,
+        alignItems: 'flex-start',
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 20 },
-        shadowOpacity: 0.4,
-        shadowRadius: 24,
-        elevation: 32,
-    },
-    iconWrapper: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
-        backgroundColor: `${COLORS.primary}15`,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: SPACING.lg,
+        shadowOffset: { width: 0, height: 12 },
+        shadowOpacity: 0.15,
+        shadowRadius: 20,
+        elevation: 10,
+        position: 'relative',
     },
     title: {
-        fontSize: 22,
-        fontWeight: FONT_WEIGHTS.extrabold,
+        fontSize: FONT_SIZES.xl,
+        fontWeight: FONT_WEIGHTS.bold,
         color: COLORS.slate[900],
-        textAlign: 'center',
-        marginBottom: SPACING.md,
-        letterSpacing: -0.5,
+        marginBottom: 8,
     },
     message: {
-        fontSize: 15,
-        color: COLORS.slate[600],
-        textAlign: 'center',
+        fontSize: FONT_SIZES.md,
+        color: COLORS.slate[500],
+        marginBottom: 24,
         lineHeight: 22,
-        fontWeight: '500',
-        marginBottom: SPACING.xl,
     },
     footer: {
+        flexDirection: 'row',
+        gap: 12,
         width: '100%',
+        justifyContent: 'flex-end',
     },
     enableBtn: {
-        width: '100%',
-        height: 56,
-        borderRadius: BORDER_RADIUS.lg,
-        backgroundColor: COLORS.primary,
+        paddingHorizontal: 20,
+        minWidth: 100,
+        height: 44,
+        borderRadius: BORDER_RADIUS.md,
+        backgroundColor: COLORS.brand,
         alignItems: 'center',
         justifyContent: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.2,
-        shadowRadius: 12,
-        elevation: 8,
-        marginBottom: SPACING.sm,
     },
     enableText: {
-        fontSize: 16,
-        fontWeight: FONT_WEIGHTS.extrabold,
+        fontSize: FONT_SIZES.md,
+        fontWeight: FONT_WEIGHTS.bold,
         color: COLORS.white,
-        textTransform: 'uppercase',
-        letterSpacing: 1,
     },
     dismissBtn: {
-        width: '100%',
-        height: 48,
+        paddingHorizontal: 20,
+        minWidth: 100,
+        height: 44,
+        borderRadius: BORDER_RADIUS.md,
+        backgroundColor: COLORS.slate[100],
         alignItems: 'center',
         justifyContent: 'center',
     },
     dismissText: {
-        fontSize: 14,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.slate[400],
-        textTransform: 'uppercase',
-        letterSpacing: 1,
+        fontSize: FONT_SIZES.md,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.slate[600],
     },
 });

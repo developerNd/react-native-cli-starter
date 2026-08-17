@@ -9,6 +9,7 @@ import { SubscriptionGuard } from '../components/SubscriptionGuard';
 import { GlobalErrorModal } from '../components/GlobalErrorModal';
 import { PromotionModal } from '../components/PromotionModal';
 import { NotificationPermissionModal } from '../components/NotificationPermissionModal';
+import SplashScreen from 'react-native-splash-screen';
 
 // Import Navigators
 import MainTabNavigator from './MainTabNavigator';
@@ -17,6 +18,7 @@ import MainTabNavigator from './MainTabNavigator';
 import LoginScreen from '../screens/auth/login';
 import SignupScreen from '../screens/auth/signup';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
+import ContactSupportScreen from '../screens/auth/ContactSupportScreen';
 import AnalyticsScreen from '../screens/dashboard/AnalyticsScreen';
 import MeetingDetailsScreen from '../screens/meetings/MeetingDetailsScreen';
 import MeetingHistoryScreen from '../screens/meetings/MeetingHistoryScreen';
@@ -26,6 +28,7 @@ import SearchScreen from '../screens/dashboard/SearchScreen';
 import MeetingsSearchScreen from '../screens/meetings/MeetingsSearchScreen';
 import EventTypesScreen from '../screens/meetings/EventTypesScreen';
 import EventTypeEditorScreen from '../screens/meetings/EventTypeEditorScreen';
+import EventTypeWizardScreen from '../screens/meetings/EventTypeWizardScreen';
 import ProfileScreen from '../screens/settings/ProfileScreen';
 import ChatDetailsScreen from '../screens/chat/ChatDetailsScreen';
 import NotificationSettingsScreen from '../screens/settings/NotificationSettingsScreen';
@@ -60,10 +63,17 @@ export default function AppNavigator() {
         }
     }, [user, isLoading]);
 
+    // Hide native splash screen ONLY when initial loading is fully complete
+    React.useEffect(() => {
+        if (!isLoading) {
+            SplashScreen.hide();
+        }
+    }, [isLoading]);
+
     if (isLoading) {
         return (
             <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color={COLORS.primary} />
+                <ActivityIndicator size="large" color="#E84C3A" />
             </View>
         );
     }
@@ -77,6 +87,7 @@ export default function AppNavigator() {
                         <Stack.Screen name="Login" component={LoginScreen} />
                         <Stack.Screen name="Signup" component={SignupScreen} />
                         <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+                        <Stack.Screen name="ContactSupport" component={ContactSupportScreen} />
                     </Stack.Group>
                 ) : (
                     /* Authenticated Group Wrapped in SubscriptionGuard */
@@ -137,6 +148,13 @@ export default function AppNavigator() {
                                 {(props) => (
                                     <SubscriptionGuard>
                                         <EventTypeEditorScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="EventTypeWizard">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <EventTypeWizardScreen {...props} />
                                     </SubscriptionGuard>
                                 )}
                             </Stack.Screen>
@@ -219,6 +237,6 @@ const styles = StyleSheet.create({
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: COLORS.background,
+        backgroundColor: '#FEF5F4', // New design system soft blush background
     },
 });

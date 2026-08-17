@@ -11,7 +11,7 @@ interface BrandLoaderProps {
 
 export const BrandLoader: React.FC<BrandLoaderProps> = ({
     size = 40,
-    color = COLORS.primary,
+    color = COLORS.brand,
     text = 'Loading...'
 }) => {
     const scale = useRef(new Animated.Value(1)).current;

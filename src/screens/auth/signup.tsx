@@ -4,20 +4,19 @@ import React, { useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
-    Platform,
     StatusBar,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
     View,
-    Image,
+    Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS } from '../../constants/theme';
-import { useAuth } from '../../contexts/AuthContext';
-import AuthHeader from '../../components/AuthHeader';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import LinearGradient from 'react-native-linear-gradient';
+import { useAuth } from '../../contexts/AuthContext';
+import { COLORS } from '../../constants/theme';
 
 export default function SignupScreen() {
     const navigation = useNavigation<any>();
@@ -27,16 +26,29 @@ export default function SignupScreen() {
     const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    
-    const [nameFocused, setNameFocused] = useState(false);
-    const [emailFocused, setEmailFocused] = useState(false);
-    const [phoneFocused, setPhoneFocused] = useState(false);
-    const [passwordFocused, setPasswordFocused] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [acceptTerms, setAcceptTerms] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState<{ fullName?: string; email?: string; phone?: string; password?: string; confirmPassword?: string }>({});
 
     const handleSignup = async () => {
-        if (!fullName || !email || !password || !phone) {
-            Alert.alert('Error', 'Please fill in all fields');
+        const errs: any = {};
+        if (!fullName.trim()) errs.fullName = 'Full Name is required';
+        if (!email.trim()) errs.email = 'Email Address is required';
+        if (!phone.trim()) errs.phone = 'Phone Number is required';
+        if (!password) errs.password = 'Password is required';
+        if (!confirmPassword) errs.confirmPassword = 'Confirm Password is required';
+        else if (password !== confirmPassword) errs.confirmPassword = 'Passwords do not match';
+
+        if (Object.keys(errs).length > 0) {
+            setFieldErrors(errs);
+            return;
+        }
+        setFieldErrors({});
+
+        if (!acceptTerms) {
+            Alert.alert('Error', 'Please accept the Terms of Service and Privacy Policy to continue');
             return;
         }
 
@@ -48,13 +60,20 @@ export default function SignupScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
-            <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+        <SafeAreaView style={styles.container} edges={['top', 'bottom', 'left', 'right']}>
+            <StatusBar translucent={true} backgroundColor="transparent" barStyle="dark-content" />
+            
+            <LinearGradient
+                colors={['#FEF4F5', '#FFFFFF']}
+                style={StyleSheet.absoluteFill}
+            />
+
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                    <MaterialIcons name="arrow-back" size={24} color={COLORS.text} />
+                    <MaterialIcons name="arrow-back" size={24} color="#171C24" />
                 </TouchableOpacity>
             </View>
+
             <KeyboardAwareScrollView 
                 style={{ flex: 1 }} 
                 contentContainerStyle={styles.scrollContent} 
@@ -63,148 +82,320 @@ export default function SignupScreen() {
                 enableOnAndroid={true}
                 extraScrollHeight={20}
             >
-                    <View style={styles.content}>
-                        <AuthHeader 
-                            title="Create Account" 
-                            subtitle="Start managing your leads efficiently with LeadBajaar" 
-                        />
+                <View style={styles.formSection}>
+                    <Text style={styles.formTitle}>
+                        <Text style={{ color: COLORS.brand }}>Create</Text> Account
+                    </Text>
+                    <Text style={styles.formSubtitle}>Start managing your leads efficiently with LeadBajaar</Text>
 
-                        <View style={styles.formContainer}>
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.inputLabel}>Full Name</Text>
-                                <View style={[styles.inputWrapper, nameFocused && styles.inputWrapperFocused]}>
-                                    <TextInput
-                                        style={styles.input}
-                                        placeholder="John Doe"
-                                        placeholderTextColor={COLORS.slate[400]}
-                                        value={fullName}
-                                        onChangeText={setFullName}
-                                        onFocus={() => setNameFocused(true)}
-                                        onBlur={() => setNameFocused(false)}
-                                    />
-                                </View>
-                            </View>
-
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.inputLabel}>Email Address</Text>
-                                <View style={[styles.inputWrapper, emailFocused && styles.inputWrapperFocused]}>
-                                    <TextInput
-                                        style={styles.input}
-                                        placeholder="jane@company.com"
-                                        placeholderTextColor={COLORS.slate[400]}
-                                        value={email}
-                                        onChangeText={setEmail}
-                                        keyboardType="email-address"
-                                        autoCapitalize="none"
-                                        onFocus={() => setEmailFocused(true)}
-                                        onBlur={() => setEmailFocused(false)}
-                                    />
-                                </View>
-                            </View>
-
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.inputLabel}>Phone Number</Text>
-                                <View style={[styles.inputWrapper, phoneFocused && styles.inputWrapperFocused]}>
-                                    <TextInput
-                                        style={styles.input}
-                                        placeholder="+1 234 567 8900"
-                                        placeholderTextColor={COLORS.slate[400]}
-                                        value={phone}
-                                        onChangeText={setPhone}
-                                        keyboardType="phone-pad"
-                                        onFocus={() => setPhoneFocused(true)}
-                                        onBlur={() => setPhoneFocused(false)}
-                                    />
-                                </View>
-                            </View>
-
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.inputLabel}>Password</Text>
-                                <View style={[styles.inputWrapper, passwordFocused && styles.inputWrapperFocused]}>
-                                    <TextInput
-                                        style={styles.input}
-                                        placeholder="••••••••"
-                                        placeholderTextColor={COLORS.slate[400]}
-                                        value={password}
-                                        onChangeText={setPassword}
-                                        secureTextEntry={!showPassword}
-                                        onFocus={() => setPasswordFocused(true)}
-                                        onBlur={() => setPasswordFocused(false)}
-                                    />
-                                    <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 4 }}>
-                                        <MaterialIcons name={showPassword ? 'visibility' : 'visibility-off'} size={20} color={COLORS.slate[400]} />
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-
-                            <TouchableOpacity
-                                style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}
-                                disabled={isLoading}
-                                onPress={handleSignup}
-                                activeOpacity={0.8}
-                            >
-                                {isLoading ? (
-                                    <ActivityIndicator color="white" />
-                                ) : (
-                                    <Text style={styles.primaryButtonText}>Sign Up</Text>
-                                )}
-                            </TouchableOpacity>
+                    <View style={styles.inputGroup}>
+                        <View style={[styles.inputContainer, !!fieldErrors.fullName && styles.inputContainerError]}>
+                            <MaterialIcons name="person-outline" size={20} color="#9ca3af" style={styles.inputIcon} />
+                            <TextInput
+                                style={styles.input}
+                                placeholder="Full Name"
+                                placeholderTextColor="#9ca3af"
+                                value={fullName}
+                                onChangeText={t => {
+                                    setFullName(t);
+                                    if (fieldErrors.fullName) setFieldErrors(p => ({ ...p, fullName: undefined }));
+                                }}
+                                caretHidden={false}
+                                cursorColor={COLORS.brand}
+                                selectionColor={COLORS.brand}
+                            />
                         </View>
-
-                        <View style={styles.footer}>
-                            <Text style={styles.footerText}>Already have an account? </Text>
-                            <TouchableOpacity onPress={() => navigation.navigate('Login' as never)}>
-                                <Text style={styles.footerLink}>Sign in</Text>
-                            </TouchableOpacity>
-                        </View>
+                        {!!fieldErrors.fullName && <Text style={styles.errorText}>{fieldErrors.fullName}</Text>}
                     </View>
+
+                    <View style={styles.inputGroup}>
+                        <View style={[styles.inputContainer, !!fieldErrors.email && styles.inputContainerError]}>
+                            <MaterialIcons name="mail-outline" size={20} color="#9ca3af" style={styles.inputIcon} />
+                            <TextInput
+                                style={styles.input}
+                                placeholder="Email Address"
+                                placeholderTextColor="#9ca3af"
+                                value={email}
+                                onChangeText={t => {
+                                    setEmail(t);
+                                    if (fieldErrors.email) setFieldErrors(p => ({ ...p, email: undefined }));
+                                }}
+                                keyboardType="email-address"
+                                autoCapitalize="none"
+                                autoComplete="email"
+                                textContentType="emailAddress"
+                                importantForAutofill="yes"
+                                caretHidden={false}
+                                cursorColor={COLORS.brand}
+                                selectionColor={COLORS.brand}
+                            />
+                        </View>
+                        {!!fieldErrors.email && <Text style={styles.errorText}>{fieldErrors.email}</Text>}
+                    </View>
+
+                    <View style={styles.inputGroup}>
+                        <View style={[styles.inputContainer, !!fieldErrors.phone && styles.inputContainerError]}>
+                            <MaterialIcons name="phone" size={20} color="#9ca3af" style={styles.inputIcon} />
+                            <TextInput
+                                style={styles.input}
+                                placeholder="Phone Number"
+                                placeholderTextColor="#9ca3af"
+                                value={phone}
+                                onChangeText={t => {
+                                    setPhone(t);
+                                    if (fieldErrors.phone) setFieldErrors(p => ({ ...p, phone: undefined }));
+                                }}
+                                keyboardType="phone-pad"
+                                caretHidden={false}
+                                cursorColor={COLORS.brand}
+                                selectionColor={COLORS.brand}
+                            />
+                        </View>
+                        {!!fieldErrors.phone && <Text style={styles.errorText}>{fieldErrors.phone}</Text>}
+                    </View>
+
+                    <View style={styles.inputGroup}>
+                        <View style={[styles.inputContainer, !!fieldErrors.password && styles.inputContainerError]}>
+                            <MaterialIcons name="lock-outline" size={20} color="#9ca3af" style={styles.inputIcon} />
+                            <TextInput
+                                style={styles.input}
+                                placeholder="Password"
+                                placeholderTextColor="#9ca3af"
+                                value={password}
+                                onChangeText={t => {
+                                    setPassword(t);
+                                    if (fieldErrors.password) setFieldErrors(p => ({ ...p, password: undefined }));
+                                }}
+                                secureTextEntry={!showPassword}
+                                autoComplete="password-new"
+                                textContentType="newPassword"
+                                importantForAutofill="yes"
+                                caretHidden={false}
+                                cursorColor={COLORS.brand}
+                                selectionColor={COLORS.brand}
+                            />
+                            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+                                <MaterialIcons name={showPassword ? 'visibility' : 'visibility-off'} size={20} color="#9ca3af" />
+                            </TouchableOpacity>
+                        </View>
+                        {!!fieldErrors.password && <Text style={styles.errorText}>{fieldErrors.password}</Text>}
+                    </View>
+
+                    <View style={styles.inputGroup}>
+                        <View style={[styles.inputContainer, !!fieldErrors.confirmPassword && styles.inputContainerError]}>
+                            <MaterialIcons name="lock-outline" size={20} color="#9ca3af" style={styles.inputIcon} />
+                            <TextInput
+                                style={styles.input}
+                                placeholder="Confirm Password"
+                                placeholderTextColor="#9ca3af"
+                                value={confirmPassword}
+                                onChangeText={t => {
+                                    setConfirmPassword(t);
+                                    if (fieldErrors.confirmPassword) setFieldErrors(p => ({ ...p, confirmPassword: undefined }));
+                                }}
+                                secureTextEntry={!showConfirmPassword}
+                                caretHidden={false}
+                                cursorColor={COLORS.brand}
+                                selectionColor={COLORS.brand}
+                            />
+                            <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.eyeIcon}>
+                                <MaterialIcons name={showConfirmPassword ? 'visibility' : 'visibility-off'} size={20} color="#9ca3af" />
+                            </TouchableOpacity>
+                        </View>
+                        {!!fieldErrors.confirmPassword && <Text style={styles.errorText}>{fieldErrors.confirmPassword}</Text>}
+                    </View>
+
+                    <View style={styles.termsContainer}>
+                        <TouchableOpacity
+                            style={styles.checkbox}
+                            onPress={() => setAcceptTerms(!acceptTerms)}
+                            activeOpacity={0.7}
+                        >
+                            {acceptTerms ? (
+                                <MaterialIcons name="check-box" size={24} color={COLORS.brand} />
+                            ) : (
+                                <MaterialIcons name="check-box-outline-blank" size={24} color="#9ca3af" />
+                            )}
+                        </TouchableOpacity>
+                        <Text style={styles.termsText}>
+                            I agree to the{' '}
+                            <Text 
+                                style={styles.termsLink}
+                                onPress={() => Linking.openURL('https://www.leadbajaar.com/terms')}
+                            >
+                                Terms of Service
+                            </Text> 
+                            {' '}and{' '}
+                            <Text 
+                                style={styles.termsLink}
+                                onPress={() => Linking.openURL('https://www.leadbajaar.com/privacy-policy')}
+                            >
+                                Privacy Policy
+                            </Text>
+                        </Text>
+                    </View>
+
+                    <TouchableOpacity
+                        style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}
+                        disabled={isLoading}
+                        onPress={handleSignup}
+                        activeOpacity={0.9}
+                    >
+                        {isLoading ? (
+                            <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                            <View style={styles.primaryButtonContent}>
+                                <Text style={styles.primaryButtonText}>Sign Up</Text>
+                                <MaterialIcons name="arrow-forward" size={20} color="#ffffff" style={{ marginLeft: 8 }} />
+                            </View>
+                        )}
+                    </TouchableOpacity>
+
+                    <View style={styles.loginRow}>
+                        <Text style={styles.loginText}>Already have an account? </Text>
+                        <TouchableOpacity onPress={() => navigation.navigate('Login')} activeOpacity={0.7}>
+                            <Text style={styles.loginLink}>Login</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
             </KeyboardAwareScrollView>
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.white },
-    scrollContent: { flexGrow: 1, justifyContent: 'center' },
-    
-    header: { paddingHorizontal: 16, paddingTop: 16, position: 'absolute', top: 0, left: 0, zIndex: 10 },
-    backButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', borderRadius: 20, backgroundColor: COLORS.background },
-
-    content: {
-        paddingHorizontal: 24,
-        paddingVertical: 32,
+    container: {
+        flex: 1,
+        backgroundColor: '#ffffff',
     },
-    
-    formContainer: {
-        gap: 20,
+    header: {
+        paddingHorizontal: 16,
+        paddingTop: 16,
+        paddingBottom: 8,
     },
-    inputGroup: { gap: 8 },
-    inputLabel: { fontSize: 14, fontWeight: '500', color: COLORS.text },
-    inputWrapper: {
+    backButton: {
+        width: 40,
+        height: 40,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderRadius: 20,
+        backgroundColor: '#FDFDFD',
+        borderWidth: 1,
+        borderColor: '#E5E7EB',
+    },
+    scrollContent: {
+        flexGrow: 1,
+        paddingBottom: 0,
+    },
+    formSection: {
+        width: '100%',
+        paddingHorizontal: 28,
+        paddingTop: 12,
+    },
+    formTitle: {
+        fontSize: 32,
+        fontWeight: '800',
+        color: '#171C24',
+        marginBottom: 8,
+    },
+    formSubtitle: {
+        fontSize: 15,
+        color: '#6B6F76',
+        lineHeight: 22,
+        fontWeight: '500',
+        marginBottom: 16,
+    },
+    inputGroup: {
+        marginBottom: 14,
+    },
+    inputContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.background,
+        backgroundColor: '#FDFDFD',
+        borderRadius: 100, // Pill shape
+        height: 60,
+        paddingHorizontal: 20,
         borderWidth: 1,
-        borderColor: COLORS.background,
-        borderRadius: 12,
-        paddingHorizontal: 16,
-        height: 56,
+        borderColor: '#E5E7EB',
     },
-    inputWrapperFocused: { borderColor: COLORS.primary, backgroundColor: COLORS.white },
-    input: { flex: 1, fontSize: 16, color: COLORS.text, height: '100%' },
-
+    inputContainerError: {
+        borderWidth: 1,
+        borderColor: COLORS.error,
+    },
+    errorText: {
+        position: 'absolute',
+        bottom: -16,
+        left: 20,
+        fontSize: 11, // smaller to fit tighter gap
+        color: COLORS.error,
+        fontWeight: '500',
+    },
+    inputIcon: {
+        marginRight: 12,
+    },
+    input: {
+        flex: 1,
+        fontSize: 15,
+        color: '#171C24',
+        paddingVertical: 10,
+        fontWeight: '500',
+    },
+    eyeIcon: {
+        padding: 4,
+    },
     primaryButton: {
-        backgroundColor: COLORS.primary,
-        borderRadius: 12,
-        height: 56,
+        backgroundColor: COLORS.brand, // Red accent
+        borderRadius: 100,
+        height: 60,
         justifyContent: 'center',
         alignItems: 'center',
         marginTop: 8,
     },
-    primaryButtonDisabled: { opacity: 0.7 },
-    primaryButtonText: { fontSize: 16, fontWeight: '600', color: COLORS.white },
-
-    footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 40, marginBottom: 20 },
-    footerText: { fontSize: 15, color: COLORS.textSecondary },
-    footerLink: { fontSize: 15, fontWeight: '600', color: COLORS.primary },
+    primaryButtonDisabled: {
+        opacity: 0.7,
+    },
+    termsContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 16,
+        paddingHorizontal: 4,
+    },
+    checkbox: {
+        marginRight: 12,
+    },
+    termsText: {
+        flex: 1,
+        fontSize: 13,
+        color: '#6B6F76',
+        lineHeight: 18,
+    },
+    termsLink: {
+        color: COLORS.brand,
+        fontWeight: '600',
+    },
+    primaryButtonContent: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    primaryButtonText: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#ffffff',
+    },
+    loginRow: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 16,
+    },
+    loginText: {
+        fontSize: 14,
+        color: '#6B6F76',
+        fontWeight: '500',
+    },
+    loginLink: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: COLORS.brand,
+    },
 });

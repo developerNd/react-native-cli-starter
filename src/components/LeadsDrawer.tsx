@@ -1,15 +1,18 @@
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import React from 'react';
+import { COLORS } from '../constants/theme';
 import {
     Animated,
     Modal,
+    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
+    Dimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { BORDER_RADIUS, COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../constants/theme';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface MenuItem {
     id: string;
@@ -17,6 +20,9 @@ interface MenuItem {
     label: string;
     description?: string;
     color?: string;
+    iconBg?: string;
+    danger?: boolean;
+    dividerAbove?: boolean;
     onPress: () => void;
 }
 
@@ -27,214 +33,243 @@ interface LeadsDrawerProps {
 }
 
 export const LeadsDrawer = ({ visible, onClose, menuItems }: LeadsDrawerProps) => {
-    const slideAnim = React.useRef(new Animated.Value(-300)).current;
+    const slideAnim = React.useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+    const backdropAnim = React.useRef(new Animated.Value(0)).current;
 
     React.useEffect(() => {
         if (visible) {
-            Animated.spring(slideAnim, {
-                toValue: 0,
-                useNativeDriver: true,
-                tension: 65,
-                friction: 11,
-            }).start();
+            Animated.parallel([
+                Animated.spring(slideAnim, {
+                    toValue: 0,
+                    useNativeDriver: true,
+                    tension: 65,
+                    friction: 11,
+                }),
+                Animated.timing(backdropAnim, {
+                    toValue: 1,
+                    duration: 200,
+                    useNativeDriver: true,
+                }),
+            ]).start();
         } else {
-            Animated.timing(slideAnim, {
-                toValue: -300,
-                duration: 250,
-                useNativeDriver: true,
-            }).start();
+            Animated.parallel([
+                Animated.timing(slideAnim, {
+                    toValue: SCREEN_HEIGHT,
+                    duration: 220,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(backdropAnim, {
+                    toValue: 0,
+                    duration: 200,
+                    useNativeDriver: true,
+                }),
+            ]).start();
         }
     }, [visible]);
 
-    const renderMenuItem = (item: MenuItem) => (
-        <TouchableOpacity
-            key={item.id}
-            style={styles.menuItem}
-            onPress={() => {
-                item.onPress();
-                onClose();
-            }}
-            activeOpacity={0.7}
-        >
-            <View style={[styles.iconContainer, { backgroundColor: item.color ? `${item.color}15` : COLORS.background }]}>
-                <MaterialIcons
-                    name={item.icon}
-                    size={24}
-                    color={item.color || COLORS.primary}
-                />
-            </View>
-            <View style={styles.menuItemContent}>
-                <Text style={styles.menuItemLabel}>{item.label}</Text>
-                {item.description && (
-                    <Text style={styles.menuItemDescription}>{item.description}</Text>
-                )}
-            </View>
-            <MaterialIcons name="chevron-right" size={20} color={COLORS.slate[300]} />
-        </TouchableOpacity>
+    const renderItem = (item: MenuItem) => (
+        <View key={item.id}>
+            {item.dividerAbove && <View style={styles.divider} />}
+            <TouchableOpacity
+                style={styles.actionItem}
+                onPress={() => {
+                    item.onPress();
+                    onClose();
+                }}
+                activeOpacity={0.65}
+            >
+                <View style={[
+                    styles.iconCircle,
+                    { backgroundColor: item.danger ? '#ffdad6' : (item.iconBg || COLORS.brandLight) }
+                ]}>
+                    <MaterialIcons
+                        name={item.icon as any}
+                        size={20}
+                        color={item.danger ? '#ba1a1a' : (item.color || COLORS.brand)}
+                    />
+                </View>
+                <View style={styles.actionTextBlock}>
+                    <Text style={[styles.actionLabel, item.danger && styles.actionLabelDanger]}>
+                        {item.label}
+                    </Text>
+                    {item.description ? (
+                        <Text style={styles.actionDesc}>{item.description}</Text>
+                    ) : null}
+                </View>
+            </TouchableOpacity>
+        </View>
     );
 
     return (
         <Modal
             visible={visible}
-            animationType="fade"
+            animationType="none"
             transparent={true}
             onRequestClose={onClose}
+            statusBarTranslucent
         >
-            <View style={styles.modalOverlay}>
-                {/* Backdrop */}
-                <TouchableOpacity
-                    style={styles.backdrop}
-                    activeOpacity={1}
-                    onPress={onClose}
-                />
+            {/* Backdrop */}
+            <Animated.View
+                style={[styles.backdrop, { opacity: backdropAnim }]}
+            >
+                <TouchableOpacity style={{ flex: 1 }} onPress={onClose} activeOpacity={1} />
+            </Animated.View>
 
-                {/* Drawer Content */}
-                <Animated.View
-                    style={[
-                        styles.drawerContainer,
-                        { transform: [{ translateX: slideAnim }] }
-                    ]}
+            {/* Bottom Sheet */}
+            <Animated.View
+                style={[
+                    styles.sheet,
+                    { transform: [{ translateY: slideAnim }] },
+                ]}
+            >
+                {/* Drag handle */}
+                <View style={styles.dragHandle} />
+
+                {/* Header */}
+                <View style={styles.sheetHeader}>
+                    <View style={styles.sheetHeaderIcon}>
+                        <MaterialIcons name="tune" size={22} color="#ffffff" />
+                    </View>
+                    <View>
+                        <Text style={styles.sheetTitle}>Lead Actions</Text>
+                        <Text style={styles.sheetSubtitle}>Manage your lead database</Text>
+                    </View>
+                </View>
+
+                {/* Scrollable actions */}
+                <ScrollView
+                    style={styles.actionList}
+                    showsVerticalScrollIndicator={false}
+                    bounces={false}
                 >
-                    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'bottom']}>
-                        {/* Header */}
-                        <View style={styles.header}>
-                            <View style={styles.headerContent}>
-                                <View style={styles.headerIcon}>
-                                    <MaterialIcons name="menu" size={24} color={COLORS.primary} />
-                                </View>
-                                <View>
-                                    <Text style={styles.headerTitle}>Leads Menu</Text>
-                                    <Text style={styles.headerSubtitle}>Quick Actions</Text>
-                                </View>
-                            </View>
-                            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-                                <MaterialIcons name="close" size={24} color={COLORS.textSecondary} />
-                            </TouchableOpacity>
-                        </View>
+                    {menuItems.map(renderItem)}
+                    <View style={{ height: 8 }} />
+                </ScrollView>
 
-                        {/* Menu Items */}
-                        <View style={styles.menuContainer}>
-                            {menuItems.map(renderMenuItem)}
-                        </View>
-
-                        {/* Footer */}
-                        <View style={styles.footer}>
-                            <View style={styles.footerDivider} />
-                            <Text style={styles.footerText}>LeadBajaar CRM v1.0</Text>
-                        </View>
-                    </SafeAreaView>
-                </Animated.View>
-            </View>
+                {/* Cancel button */}
+                <View style={styles.footer}>
+                    <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.7}>
+                        <Text style={styles.cancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                </View>
+            </Animated.View>
         </Modal>
     );
 };
 
 const styles = StyleSheet.create({
-    modalOverlay: {
-        flex: 1,
-    },
     backdrop: {
         ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: 'rgba(0,0,0,0.45)',
     },
-    drawerContainer: {
+    sheet: {
         position: 'absolute',
-        left: 0,
-        top: 0,
         bottom: 0,
-        width: 300,
-        backgroundColor: COLORS.white,
+        left: 0,
+        right: 0,
+        backgroundColor: '#ffffff',
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        maxHeight: '85%',
         shadowColor: '#000',
-        shadowOffset: { width: 2, height: 0 },
-        shadowOpacity: 0.25,
-        shadowRadius: 10,
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.08,
+        shadowRadius: 12,
+        elevation: 16,
     },
-    safeArea: {
-        flex: 1,
-    },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: SPACING.xl,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
-    },
-    headerContent: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SPACING.md,
-    },
-    headerIcon: {
+    dragHandle: {
         width: 48,
-        height: 48,
-        borderRadius: BORDER_RADIUS.xl,
-        backgroundColor: `${COLORS.primary}15`,
-        justifyContent: 'center',
-        alignItems: 'center',
+        height: 5,
+        borderRadius: 3,
+        backgroundColor: '#c5c6d0',
+        alignSelf: 'center',
+        marginTop: 12,
+        marginBottom: 16,
     },
-    headerTitle: {
-        fontSize: FONT_SIZES.lg,
-        fontWeight: FONT_WEIGHTS.extrabold,
-        color: COLORS.text,
-    },
-    headerSubtitle: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.textSecondary,
-        marginTop: 2,
-    },
-    closeButton: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: COLORS.background,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    menuContainer: {
-        flex: 1,
-        paddingTop: SPACING.md,
-    },
-    menuItem: {
+    sheetHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: SPACING.md,
-        paddingHorizontal: SPACING.xl,
-        gap: SPACING.md,
+        gap: 14,
+        paddingHorizontal: 20,
+        paddingBottom: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f0f0f0',
+        marginBottom: 8,
     },
-    iconContainer: {
+    sheetHeaderIcon: {
         width: 44,
         height: 44,
-        borderRadius: BORDER_RADIUS.lg,
+        borderRadius: 22,
+        backgroundColor: '#000000',
         justifyContent: 'center',
         alignItems: 'center',
     },
-    menuItemContent: {
-        flex: 1,
+    sheetTitle: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#000000',
     },
-    menuItemLabel: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.text,
+    sheetSubtitle: {
+        fontSize: 12,
+        color: '#44464f',
+        marginTop: 1,
     },
-    menuItemDescription: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.textSecondary,
-        marginTop: 2,
+    actionList: {
+        paddingHorizontal: 12,
     },
-    footer: {
-        padding: SPACING.xl,
+    divider: {
+        height: 1,
+        backgroundColor: '#f0f0f0',
+        marginVertical: 8,
+        marginHorizontal: 8,
+    },
+    actionItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        paddingHorizontal: 12,
+        paddingVertical: 12,
+        borderRadius: 12,
+    },
+    iconCircle: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        justifyContent: 'center',
         alignItems: 'center',
     },
-    footerDivider: {
-        width: '100%',
-        height: 1,
-        backgroundColor: COLORS.border,
-        marginBottom: SPACING.md,
+    actionTextBlock: {
+        flex: 1,
     },
-    footerText: {
-        fontSize: FONT_SIZES.xs,
-        color: COLORS.slate[400],
-        fontWeight: FONT_WEIGHTS.medium,
+    actionLabel: {
+        fontSize: 15,
+        fontWeight: '500',
+        color: '#1b1b1f',
+    },
+    actionLabelDanger: {
+        color: '#ba1a1a',
+    },
+    actionDesc: {
+        fontSize: 12,
+        color: '#44464f',
+        marginTop: 1,
+    },
+    footer: {
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        paddingBottom: 28,
+        borderTopWidth: 1,
+        borderTopColor: '#f0f0f0',
+    },
+    cancelBtn: {
+        backgroundColor: '#f5f3f8',
+        borderRadius: 100,
+        paddingVertical: 14,
+        alignItems: 'center',
+    },
+    cancelText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#000000',
     },
 });

@@ -8,9 +8,10 @@ interface EditableTextCardProps {
     value?: string | null;
     placeholder: string;
     onSave: (value: string) => Promise<void>;
+    readonly?: boolean;
 }
 
-export const EditableTextCard = ({ label, value, placeholder, onSave }: EditableTextCardProps) => {
+export const EditableTextCard = ({ label, value, placeholder, onSave, readonly = false }: EditableTextCardProps) => {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(value || '');
     const [saving, setSaving] = useState(false);
@@ -34,9 +35,13 @@ export const EditableTextCard = ({ label, value, placeholder, onSave }: Editable
         <View style={styles.card}>
             <View style={styles.header}>
                 <Text style={styles.label}>{label}</Text>
-                {!editing && (
-                    <TouchableOpacity onPress={startEditing} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <MaterialIcons name="edit" size={16} color={COLORS.primary} />
+                {!editing && !readonly && (
+                    <TouchableOpacity
+                        onPress={startEditing}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={styles.editBtn}
+                    >
+                        <MaterialIcons name="edit" size={15} color={COLORS.brand} />
                     </TouchableOpacity>
                 )}
             </View>
@@ -48,7 +53,7 @@ export const EditableTextCard = ({ label, value, placeholder, onSave }: Editable
                         value={draft}
                         onChangeText={setDraft}
                         placeholder={placeholder}
-                        placeholderTextColor={COLORS.slate[400]}
+                        placeholderTextColor={COLORS.slate[300]}
                         multiline
                         editable={!saving}
                         autoFocus
@@ -61,13 +66,15 @@ export const EditableTextCard = ({ label, value, placeholder, onSave }: Editable
                             {saving ? (
                                 <ActivityIndicator size="small" color={COLORS.white} />
                             ) : (
-                                <Text style={styles.confirmText}>Confirm</Text>
+                                <Text style={styles.confirmText}>Save</Text>
                             )}
                         </TouchableOpacity>
                     </View>
                 </>
             ) : (
-                <Text style={styles.value}>{value || placeholder}</Text>
+                <Text style={value ? styles.value : styles.placeholder}>
+                    {value || placeholder}
+                </Text>
             )}
         </View>
     );
@@ -75,38 +82,56 @@ export const EditableTextCard = ({ label, value, placeholder, onSave }: Editable
 
 const styles = StyleSheet.create({
     card: {
-        backgroundColor: COLORS.slate[50],
-        borderRadius: BORDER_RADIUS.md,
-        padding: SPACING.md,
+        backgroundColor: COLORS.white,
+        borderRadius: BORDER_RADIUS.lg,
+        padding: SPACING.md + 4,
+        borderWidth: 1,
+        borderColor: COLORS.border,
     },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: SPACING.xs,
+        marginBottom: SPACING.sm,
     },
     label: {
         fontSize: FONT_SIZES.xs,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.slate[400],
+        fontWeight: FONT_WEIGHTS.extrabold,
+        color: COLORS.brand,
         textTransform: 'uppercase',
-        letterSpacing: 0.5,
+        letterSpacing: 0.8,
+    },
+    editBtn: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: COLORS.brandOverlay,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     value: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.slate[600],
-        lineHeight: 20,
+        fontSize: FONT_SIZES.md,
+        color: COLORS.text,
+        lineHeight: 22,
+        fontWeight: FONT_WEIGHTS.medium,
+    },
+    placeholder: {
+        fontSize: FONT_SIZES.md,
+        color: COLORS.slate[400],
+        lineHeight: 22,
+        fontStyle: 'italic',
     },
     input: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.slate[800],
-        minHeight: 80,
+        fontSize: FONT_SIZES.md,
+        color: COLORS.text,
+        minHeight: 90,
         textAlignVertical: 'top',
-        backgroundColor: COLORS.white,
+        backgroundColor: COLORS.slate[50],
         borderRadius: BORDER_RADIUS.sm,
-        borderWidth: 1,
-        borderColor: COLORS.slate[200],
-        padding: SPACING.sm,
+        borderWidth: 1.5,
+        borderColor: COLORS.brand,
+        padding: SPACING.md,
+        lineHeight: 22,
     },
     actions: {
         flexDirection: 'row',
@@ -120,6 +145,8 @@ const styles = StyleSheet.create({
         borderRadius: BORDER_RADIUS.sm,
         justifyContent: 'center',
         alignItems: 'center',
+        borderWidth: 1,
+        borderColor: COLORS.border,
     },
     cancelText: {
         fontSize: FONT_SIZES.sm,
@@ -127,17 +154,17 @@ const styles = StyleSheet.create({
         color: COLORS.slate[500],
     },
     confirmBtn: {
-        paddingHorizontal: SPACING.md,
+        paddingHorizontal: SPACING.lg,
         height: 36,
         borderRadius: BORDER_RADIUS.sm,
-        backgroundColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
         justifyContent: 'center',
         alignItems: 'center',
         minWidth: 80,
     },
     confirmText: {
         fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.semibold,
+        fontWeight: FONT_WEIGHTS.bold,
         color: COLORS.white,
     },
 });

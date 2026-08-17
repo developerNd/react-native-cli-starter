@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { BORDER_RADIUS, COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../../constants/theme';
 import { getLeads, getMeetings, Lead, Meeting } from '../../lib/api';
@@ -151,7 +152,7 @@ export default function SearchScreen(props: any) {
 
     const renderSearchResult = ({ item }: { item: SearchResult }) => (
         <TouchableOpacity
-            style={styles.resultItem}
+            style={styles.resultItemCard}
             activeOpacity={0.7}
             onPress={() => handleResultPress(item)}
         >
@@ -162,7 +163,7 @@ export default function SearchScreen(props: any) {
                 <Text style={styles.resultTitle}>{item.title}</Text>
                 <Text style={styles.resultSubtitle}>{item.subtitle}</Text>
             </View>
-            <MaterialIcons name="chevron-right" size={24} color={COLORS.slate[300]} />
+            <MaterialIcons name="chevron-right" size={20} color={COLORS.slate[300]} />
         </TouchableOpacity>
     );
 
@@ -235,83 +236,87 @@ export default function SearchScreen(props: any) {
     };
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
-            <ScreenHeader title="Search" showBack />
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+            <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+                <ScreenHeader title="Search" showBack transparent />
 
-            {/* Enhanced Search Input */}
-            <View style={styles.searchContainer}>
-                <View style={styles.searchInputWrapper}>
-                    <MaterialIcons name="search" size={20} color={COLORS.primary} />
-                    <TextInput
-                        style={styles.searchInput}
-                        placeholder="Search leads, meetings..."
-                        placeholderTextColor={COLORS.slate[400]}
-                        value={searchQuery}
-                        onChangeText={handleSearch}
-                        autoFocus
-                        returnKeyType="search"
-                    />
-                    <TouchableOpacity
-                        onPress={() => handleSearch('')}
-                        style={[styles.clearButton, { opacity: searchQuery.length > 0 ? 1 : 0 }]}
-                        disabled={searchQuery.length === 0}
-                    >
-                        <MaterialIcons name="close" size={20} color={COLORS.slate[400]} />
-                    </TouchableOpacity>
+                {/* Enhanced Search Input */}
+                <View style={styles.searchContainer}>
+                    <View style={styles.searchInputWrapper}>
+                        <MaterialIcons name="search" size={20} color={COLORS.brand} />
+                        <TextInput
+                            style={styles.searchInput}
+                            placeholder="Search leads, meetings..."
+                            placeholderTextColor={COLORS.slate[400]}
+                            value={searchQuery}
+                            onChangeText={handleSearch}
+                            autoFocus
+                            returnKeyType="search"
+                        />
+                        <TouchableOpacity
+                            onPress={() => handleSearch('')}
+                            style={[styles.clearButton, { opacity: searchQuery.length > 0 ? 1 : 0 }]}
+                            disabled={searchQuery.length === 0}
+                        >
+                            <MaterialIcons name="close" size={16} color={COLORS.slate[400]} />
+                        </TouchableOpacity>
+                    </View>
                 </View>
-            </View>
 
-            {renderContent()}
-        </SafeAreaView>
+                {renderContent()}
+            </SafeAreaView>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.background,
     },
     searchContainer: {
         paddingHorizontal: SPACING.xl,
-        paddingVertical: SPACING.lg,
-        backgroundColor: COLORS.white,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
+        paddingVertical: SPACING.md,
+        paddingBottom: SPACING.lg,
     },
     searchInputWrapper: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.background,
-        borderRadius: BORDER_RADIUS.lg,
+        backgroundColor: COLORS.white,
+        borderRadius: BORDER_RADIUS.xl,
         paddingHorizontal: SPACING.md,
         paddingVertical: SPACING.sm,
         gap: SPACING.sm,
-        borderWidth: 2,
-        borderColor: COLORS.primary,
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
     },
     searchInput: {
         flex: 1,
         fontSize: FONT_SIZES.md,
-        color: COLORS.text,
-        padding: 0,
+        color: COLORS.slate[800],
+        padding: 4,
     },
     clearButton: {
-        width: 20,
-        height: 20,
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: COLORS.slate[100],
         justifyContent: 'center',
         alignItems: 'center',
     },
     listContainer: {
         flex: 1,
+        paddingHorizontal: SPACING.xl,
     },
-    resultItem: {
+    resultItemCard: {
         flexDirection: 'row',
         alignItems: 'center',
-        padding: SPACING.lg,
+        padding: SPACING.md,
         backgroundColor: COLORS.white,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
+        borderRadius: BORDER_RADIUS.xl,
+        marginBottom: SPACING.md,
         gap: SPACING.md,
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
     },
     iconContainer: {
         width: 48,

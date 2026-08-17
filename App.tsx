@@ -13,7 +13,6 @@ import SplashScreen from 'react-native-splash-screen';
  */
 const App = () => {
   React.useEffect(() => {
-    SplashScreen.hide();
     
     const setupNotifications = async () => {
       const { NotificationService } = require('./src/lib/notifications');

@@ -84,8 +84,8 @@ android {
         applicationId "com.leadbajaar"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 9
-        versionName "1.0.8"
+        versionCode 12
+        versionName "1.0.11"
     }
     signingConfigs {
         debug {

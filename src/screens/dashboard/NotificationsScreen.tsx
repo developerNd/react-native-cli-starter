@@ -3,8 +3,10 @@ import { Alert, StyleSheet, View, ActivityIndicator, TouchableOpacity } from 're
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import LinearGradient from 'react-native-linear-gradient';
 import { Notification, NotificationList } from '../../components/NotificationList';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { AppModal } from '../../components/AppModal';
 import { COLORS } from '../../constants/theme';
 import { getNotifications, markNotificationsRead, markAllNotificationsRead, clearAllNotifications, BackendNotification } from '../../lib/api';
 
@@ -12,6 +14,19 @@ export default function NotificationsScreen(props: any) {
     const navigation = useNavigation<any>();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [loading, setLoading] = useState(true);
+    const [modalConfig, setModalConfig] = useState<{
+        visible: boolean;
+        type: 'confirm' | 'success' | 'error' | 'info';
+        title: string;
+        message?: string;
+        confirmText?: string;
+        destructive?: boolean;
+        onConfirm?: () => void;
+    }>({
+        visible: false,
+        type: 'info',
+        title: '',
+    });
 
     useEffect(() => {
         loadNotifications();
@@ -112,11 +127,13 @@ export default function NotificationsScreen(props: any) {
              navigation.navigate('Main', { screen: 'Meetings' });
         } else {
             // Default behavior
-            Alert.alert(
-                notification.title,
-                notification.message,
-                [{ text: 'OK' }]
-            );
+            setModalConfig({
+                visible: true,
+                type: 'info',
+                title: notification.title,
+                message: notification.message,
+                confirmText: 'OK',
+            });
         }
 
         // Mark as read
@@ -139,57 +156,60 @@ export default function NotificationsScreen(props: any) {
     };
 
     const handleClearAll = () => {
-        Alert.alert(
-            'Clear All Notifications',
-            'Are you sure you want to clear all notifications?',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Clear All',
-                    style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            await clearAllNotifications();
-                            setNotifications([]);
-                        } catch (error) {
-                            console.error('Failed to clear notifications:', error);
-                        }
-                    },
-                },
-            ]
-        );
+        setModalConfig({
+            visible: true,
+            type: 'confirm',
+            title: 'Clear All Notifications',
+            message: 'Are you sure you want to clear all notifications?',
+            confirmText: 'Clear All',
+            destructive: true,
+            onConfirm: async () => {
+                setModalConfig(prev => ({ ...prev, visible: false }));
+                try {
+                    await clearAllNotifications();
+                    setNotifications([]);
+                } catch (error) {
+                    console.error('Failed to clear notifications:', error);
+                }
+            }
+        });
     };
 
     if (loading) {
         return (
-            <SafeAreaView style={styles.container} edges={['top']}>
+            <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+            <SafeAreaView style={{ flex: 1 }} edges={['top']}>
                 <ScreenHeader
                     title="Notifications"
                     showBack
+                    transparent
                     onBackPress={handleBackPress}
                     rightElement={
                         <TouchableOpacity onPress={() => navigation.navigate('NotificationSettings')}>
-                            <MaterialIcons name="settings" size={24} color={COLORS.primary} />
+                            <MaterialIcons name="settings" size={24} color={COLORS.brand} />
                         </TouchableOpacity>
                     }
                 />
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color={COLORS.primary} />
+                    <ActivityIndicator size="large" color={COLORS.brand} />
                 </View>
             </SafeAreaView>
+            </LinearGradient>
         );
     }
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
             <View style={styles.contentContainer}>
                 <ScreenHeader
                     title="Notifications"
                     showBack
+                    transparent
                     onBackPress={handleBackPress}
                     rightElement={
                         <TouchableOpacity onPress={() => navigation.navigate('NotificationSettings')}>
-                            <MaterialIcons name="settings" size={24} color={COLORS.primary} />
+                            <MaterialIcons name="settings" size={24} color={COLORS.brand} />
                         </TouchableOpacity>
                     }
                 />
@@ -201,6 +221,17 @@ export default function NotificationsScreen(props: any) {
                 />
             </View>
         </SafeAreaView>
+        <AppModal
+            visible={modalConfig.visible}
+            type={modalConfig.type}
+            title={modalConfig.title}
+            message={modalConfig.message}
+            confirmText={modalConfig.confirmText}
+            destructive={modalConfig.destructive}
+            onConfirm={modalConfig.onConfirm}
+            onDismiss={() => setModalConfig(prev => ({ ...prev, visible: false }))}
+        />
+        </LinearGradient>
     );
 }
 
@@ -209,7 +240,6 @@ export default function NotificationsScreen(props: any) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.background,
     },
     contentContainer: {
         flex: 1,

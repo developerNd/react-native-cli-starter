@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView, StatusBar, Animated, Dimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { COLORS, SPACING, FONT_SIZES, FONT_WEIGHTS, BORDER_RADIUS } from '../../constants/theme';
 import { EventTypeScheduling, TimeSlotRule, SpecificDateOverride } from '../../lib/api';
@@ -13,6 +14,7 @@ import { getSelectedDays, isSameHoursMode } from '../../lib/availabilityHelpers'
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const COMMON_TIMEZONES = ['UTC', 'Asia/Kolkata', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Asia/Dubai', 'Asia/Singapore'];
+const SCREEN_WIDTH = Dimensions.get('window').width;
 
 const uid = () => `slot_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -27,16 +29,18 @@ interface AvailabilitySheetProps {
 const RangeRow = ({
     range, onEditField, onRemove,
 }: { range: TimeSlotRule | SpecificDateOverride; onEditField: (field: 'startTime' | 'endTime') => void; onRemove: () => void }) => (
-    <View style={styles.rangeRow}>
-        <TouchableOpacity style={styles.timeChip} onPress={() => onEditField('startTime')}>
-            <Text style={styles.timeChipText}>{formatTime12h(range.startTime)}</Text>
-        </TouchableOpacity>
-        <Text style={styles.timeDash}>–</Text>
-        <TouchableOpacity style={styles.timeChip} onPress={() => onEditField('endTime')}>
-            <Text style={styles.timeChipText}>{formatTime12h(range.endTime)}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={onRemove} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <MaterialCommunityIcons name="close-circle-outline" size={20} color={COLORS.danger} />
+    <View style={styles.mockupRangeRow}>
+        <View style={styles.mockupTimeInputs}>
+            <TouchableOpacity style={styles.mockupTimeInput} onPress={() => onEditField('startTime')}>
+                <Text style={styles.mockupTimeText}>{formatTime12h(range.startTime)}</Text>
+            </TouchableOpacity>
+            <Text style={styles.mockupTimeDash}>—</Text>
+            <TouchableOpacity style={styles.mockupTimeInput} onPress={() => onEditField('endTime')}>
+                <Text style={styles.mockupTimeText}>{formatTime12h(range.endTime)}</Text>
+            </TouchableOpacity>
+        </View>
+        <TouchableOpacity style={styles.mockupDeleteBtn} onPress={onRemove} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <MaterialCommunityIcons name="delete-outline" size={20} color={COLORS.slate[500]} />
         </TouchableOpacity>
     </View>
 );
@@ -48,9 +52,38 @@ export const AvailabilitySheet = ({ visible, scheduling, onChange, onClose }: Av
     const [calendarMonth, setCalendarMonth] = useState(new Date());
     const [timePicker, setTimePicker] = useState<{ value: string; onSelect: (v: string) => void } | null>(null);
 
+    const slideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+    const [internalVisible, setInternalVisible] = useState(false);
+
     useEffect(() => {
-        if (visible) setSameHours(isSameHoursMode(scheduling));
+        if (visible) {
+            setSameHours(isSameHoursMode(scheduling));
+            slideAnim.setValue(SCREEN_WIDTH);
+            setInternalVisible(true);
+        } else {
+            slideAnim.setValue(SCREEN_WIDTH);
+            setInternalVisible(false);
+        }
     }, [visible]);
+
+    const onModalShow = () => {
+        Animated.timing(slideAnim, {
+            toValue: 0,
+            duration: 250,
+            useNativeDriver: true,
+        }).start();
+    };
+
+    const handleClose = () => {
+        Animated.timing(slideAnim, {
+            toValue: SCREEN_WIDTH,
+            duration: 250,
+            useNativeDriver: true,
+        }).start(() => {
+            setInternalVisible(false);
+            onClose();
+        });
+    };
 
     const selectedDays = getSelectedDays(scheduling);
     const timeSlots = scheduling.timeSlots || [];
@@ -157,193 +190,187 @@ export const AvailabilitySheet = ({ visible, scheduling, onChange, onClose }: Av
     const today = new Date(); today.setHours(0, 0, 0, 0);
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={styles.overlay}>
-                <View style={styles.sheet}>
-                    <View style={styles.topRow}>
-                        <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            <MaterialCommunityIcons name="chevron-left" size={26} color={COLORS.primary} />
-                        </TouchableOpacity>
-                        <Text style={styles.topTitle}>Availability</Text>
-                        <TouchableOpacity onPress={onClose}>
-                            <Text style={styles.saveLink}>Save</Text>
-                        </TouchableOpacity>
+        <Modal visible={internalVisible} animationType="none" transparent={true} onRequestClose={handleClose} statusBarTranslucent={true} onShow={onModalShow}>
+            <Animated.View style={[styles.fullScreenContainer, { transform: [{ translateX: slideAnim }] }]}>
+                <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+                <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+                <View style={styles.header}>
+                    <TouchableOpacity style={styles.headerBtn} onPress={handleClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <MaterialCommunityIcons name="arrow-left" size={24} color={COLORS.primary} />
+                    </TouchableOpacity>
+                    <Text style={styles.headerTitle}>Availability</Text>
+                    <View style={styles.headerBtn} />
+                </View>
+
+                <ScrollView style={styles.scrollBody} contentContainerStyle={styles.scrollContent}>
+                    
+                    {/* Timezone Section */}
+                    <View style={styles.card}>
+                        <View style={styles.cardHeader}>
+                            <Text style={styles.cardTitle}>Timezone</Text>
+                            <Text style={styles.cardSubtitle}>Set your default timezone for meetings.</Text>
+                        </View>
+                        <View style={styles.cardBody}>
+                            <TouchableOpacity style={styles.dropdownSelect} onPress={() => setTzPickerVisible(true)}>
+                                <Text style={styles.dropdownSelectText}>{scheduling.timezone}</Text>
+                                <MaterialCommunityIcons name="chevron-down" size={24} color={COLORS.slate[500]} />
+                            </TouchableOpacity>
+                        </View>
                     </View>
 
-                    <ScrollView style={styles.body}>
-                        <TouchableOpacity style={styles.summaryCard} onPress={() => setDateRangeVisible(true)}>
-                            <View style={{ flex: 1 }}>
-                                <Text style={styles.summaryTitle}>Date range</Text>
-                                <Text style={styles.summarySubtitle}>
-                                    {scheduling.dateRange || 60} rolling days, at least {scheduling.minimumNotice || 0} hours notice.
-                                </Text>
+                    {/* Weekly hours Section */}
+                    <View style={styles.card}>
+                        <View style={styles.cardHeaderRow}>
+                            <View>
+                                <Text style={styles.cardTitle}>Weekly hours</Text>
+                                <Text style={styles.cardSubtitle}>Define your standard working hours.</Text>
                             </View>
-                            <MaterialCommunityIcons name="chevron-right" size={22} color={COLORS.slate[400]} />
-                        </TouchableOpacity>
-
-                        <Text style={styles.sectionLabel}>Weekly hours</Text>
-                        <Text style={styles.helperText}>Bookable every week on the days/hours below.</Text>
-
-                        <View style={styles.dayCircleRow}>
-                            {DAYS.map((label, day) => {
-                                const selected = selectedDays.includes(day);
-                                return (
-                                    <TouchableOpacity
-                                        key={day}
-                                        style={[styles.dayCircle, selected && styles.dayCircleActive]}
-                                        onPress={() => toggleDay(day)}
-                                    >
-                                        <Text style={[styles.dayCircleText, selected && styles.dayCircleTextActive]}>{label}</Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
                         </View>
+                        <View style={styles.cardBodyNoPad}>
+                            {/* Toggle Same hours for all days */}
+                            <View style={[styles.dayRow, { borderBottomWidth: 1, borderBottomColor: COLORS.slate[100] }]}>
+                                <Text style={styles.sameHoursLabel}>Use same hours for all days</Text>
+                                <ToggleSwitch value={sameHours} onValueChange={handleToggleSameHours} />
+                            </View>
 
-                        <View style={styles.row}>
-                            <Text style={styles.rowLabel}>Use same hours for all days</Text>
-                            <ToggleSwitch value={sameHours} onValueChange={handleToggleSameHours} />
-                        </View>
-
-                        {selectedDays.length === 0 && (
-                            <Text style={styles.helperText}>Select at least one day above to set hours.</Text>
-                        )}
-
-                        {sameHours ? (
-                            selectedDays.length > 0 && (
-                                <View style={styles.rangesBlock}>
-                                    {timeSlots.map(slot => (
-                                        <RangeRow
-                                            key={slot.id}
-                                            range={slot}
-                                            onEditField={field => setTimePicker({
-                                                value: slot[field],
-                                                onSelect: v => updateRange(slot.id, field, v),
-                                            })}
-                                            onRemove={() => removeRange(slot.id)}
-                                        />
-                                    ))}
-                                    <TouchableOpacity style={styles.addRangeBtn} onPress={() => addRange(selectedDays)}>
-                                        <MaterialCommunityIcons name="plus-circle-outline" size={18} color={COLORS.primary} />
-                                        <Text style={styles.addRangeText}>Add hours</Text>
-                                    </TouchableOpacity>
+                            {sameHours ? (
+                                <View style={styles.dayRow}>
+                                    <View style={styles.dayRowLeft}>
+                                        <Text style={styles.sameHoursLabel}>All selected days</Text>
+                                    </View>
+                                    <View style={styles.dayRowRight}>
+                                        {timeSlots.length === 0 ? (
+                                            <Text style={styles.unavailableText}>Unavailable</Text>
+                                        ) : (
+                                            <>
+                                                {timeSlots.map(slot => (
+                                                    <RangeRow key={slot.id} range={slot} onEditField={field => setTimePicker({ value: slot[field], onSelect: v => updateRange(slot.id, field, v) })} onRemove={() => removeRange(slot.id)} />
+                                                ))}
+                                                <TouchableOpacity style={styles.addHoursBtn} onPress={() => addRange(selectedDays)}>
+                                                    <MaterialCommunityIcons name="plus" size={16} color={COLORS.primary} />
+                                                    <Text style={styles.addHoursText}>Add hours</Text>
+                                                </TouchableOpacity>
+                                            </>
+                                        )}
+                                    </View>
                                 </View>
-                            )
-                        ) : (
-                            selectedDays.map(day => (
-                                <View key={day} style={styles.dayGroup}>
-                                    <Text style={styles.dayGroupLabel}>{DAY_FULL[day]}</Text>
-                                    {timeSlots.filter(s => s.daysOfWeek.includes(day)).map(slot => (
-                                        <RangeRow
-                                            key={slot.id}
-                                            range={slot}
-                                            onEditField={field => setTimePicker({
-                                                value: slot[field],
-                                                onSelect: v => updateRange(slot.id, field, v),
-                                            })}
-                                            onRemove={() => removeRange(slot.id)}
-                                        />
-                                    ))}
-                                    <TouchableOpacity style={styles.addRangeBtn} onPress={() => addRange([day])}>
-                                        <MaterialCommunityIcons name="plus-circle-outline" size={18} color={COLORS.primary} />
-                                        <Text style={styles.addRangeText}>Add hours</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            ))
-                        )}
-
-                        <Text style={[styles.sectionLabel, { marginTop: SPACING.xl }]}>Date overrides</Text>
-                        <Text style={styles.helperText}>
-                            Add specific dates with custom hours — these replace your weekly hours for that date only. Other dates keep following the weekly schedule above.
-                        </Text>
-
-                        <View style={styles.calendarHeader}>
-                            <TouchableOpacity onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}>
-                                <MaterialCommunityIcons name="chevron-left" size={22} color={COLORS.slate[600]} />
-                            </TouchableOpacity>
-                            <Text style={styles.calendarMonthLabel}>{monthLabel}</Text>
-                            <TouchableOpacity onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}>
-                                <MaterialCommunityIcons name="chevron-right" size={22} color={COLORS.slate[600]} />
-                            </TouchableOpacity>
-                        </View>
-                        <View style={styles.calendarWeekRow}>
-                            {DAYS.map((d, i) => <Text key={i} style={styles.calendarWeekday}>{d}</Text>)}
-                        </View>
-                        <View style={styles.calendarGrid}>
-                            {monthDays.map((date, i) => {
-                                if (!date) return <View key={i} style={styles.calendarCell} />;
-                                const dateStr = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-                                const selected = overrideDateKeys.includes(dateStr);
-                                const isPast = date < today;
-                                return (
-                                    <TouchableOpacity
-                                        key={i}
-                                        style={styles.calendarCell}
-                                        onPress={() => !isPast && toggleDate(dateStr)}
-                                        disabled={isPast}
-                                    >
-                                        <View style={[styles.calendarDayCircle, selected && styles.calendarDayCircleActive]}>
-                                            <Text style={[
-                                                styles.calendarDayText,
-                                                selected && styles.calendarDayTextActive,
-                                                isPast && styles.calendarDayTextDisabled,
-                                            ]}>
-                                                {date.getDate()}
-                                            </Text>
+                            ) : (
+                                DAY_FULL.map((label, day) => {
+                                    const selected = selectedDays.includes(day);
+                                    const slotsForDay = timeSlots.filter(s => s.daysOfWeek.includes(day));
+                                    
+                                    return (
+                                        <View key={day} style={[styles.dayRow, !selected && { backgroundColor: '#f2f4f6' }]}>
+                                            <View style={styles.dayRowLeft}>
+                                                <ToggleSwitch value={selected} onValueChange={() => toggleDay(day)} />
+                                                <Text style={[styles.dayLabel, !selected && styles.dayLabelDisabled]}>
+                                                    {label.substring(0, 3)}
+                                                </Text>
+                                            </View>
+                                            <View style={styles.dayRowRight}>
+                                                {!selected ? (
+                                                    <Text style={styles.unavailableText}>Unavailable</Text>
+                                                ) : (
+                                                    <>
+                                                        {slotsForDay.map(slot => (
+                                                            <RangeRow key={slot.id} range={slot} onEditField={field => setTimePicker({ value: slot[field], onSelect: v => updateRange(slot.id, field, v) })} onRemove={() => removeRange(slot.id)} />
+                                                        ))}
+                                                        <TouchableOpacity style={styles.addHoursBtn} onPress={() => addRange([day])}>
+                                                            <MaterialCommunityIcons name="plus" size={16} color={COLORS.primary} />
+                                                            <Text style={styles.addHoursText}>Add hours</Text>
+                                                        </TouchableOpacity>
+                                                    </>
+                                                )}
+                                            </View>
                                         </View>
-                                    </TouchableOpacity>
-                                );
-                            })}
+                                    );
+                                })
+                            )}
                         </View>
+                    </View>
 
-                        {overrideDateKeys.length === 0 ? (
-                            <Text style={styles.helperText}>Tap a date above to give it its own hours.</Text>
-                        ) : (
-                            overrideDateKeys.map(dateStr => (
-                                <View key={dateStr} style={styles.dayGroup}>
-                                    <View style={styles.dateGroupHeader}>
-                                        <Text style={styles.dayGroupLabel}>
-                                            {new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                                        </Text>
-                                        <TouchableOpacity onPress={() => toggleDate(dateStr)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                                            <MaterialCommunityIcons name="close-circle-outline" size={20} color={COLORS.danger} />
+                    {/* Date Overrides Section */}
+                    <View style={[styles.card, { marginBottom: 32 }]}>
+                        <View style={styles.cardHeaderRow}>
+                            <View>
+                                <Text style={styles.cardTitle}>Date overrides</Text>
+                                <Text style={styles.cardSubtitle}>Add specific dates when your availability changes.</Text>
+                            </View>
+                        </View>
+                        
+                        {/* List of active overrides */}
+                        <View style={styles.overrideList}>
+                            {overrideDateKeys.map(dateStr => (
+                                <View key={dateStr} style={styles.overrideItem}>
+                                    <View style={styles.overrideItemHeader}>
+                                        <Text style={styles.overrideItemTitle}>{new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+                                        <TouchableOpacity style={styles.addHoursBtn} onPress={() => addDateRange(dateStr)}>
+                                            <MaterialCommunityIcons name="plus" size={16} color={COLORS.primary} />
+                                            <Text style={styles.addHoursText}>Add hours</Text>
                                         </TouchableOpacity>
                                     </View>
-                                    {specificDates.filter(o => o.date === dateStr).map(o => (
-                                        <RangeRow
-                                            key={o.id}
-                                            range={o}
-                                            onEditField={field => setTimePicker({
-                                                value: o[field],
-                                                onSelect: v => updateDateRange(o.id, field, v),
-                                            })}
-                                            onRemove={() => removeDateRange(o.id)}
-                                        />
-                                    ))}
-                                    <TouchableOpacity style={styles.addRangeBtn} onPress={() => addDateRange(dateStr)}>
-                                        <MaterialCommunityIcons name="plus-circle-outline" size={18} color={COLORS.primary} />
-                                        <Text style={styles.addRangeText}>Add hours</Text>
-                                    </TouchableOpacity>
+                                    <View style={styles.overrideItemBody}>
+                                        {specificDates.filter(o => o.date === dateStr).map(o => (
+                                            <RangeRow
+                                                key={o.id}
+                                                range={o}
+                                                onEditField={field => setTimePicker({ value: o[field], onSelect: v => updateDateRange(o.id, field, v) })}
+                                                onRemove={() => removeDateRange(o.id)}
+                                            />
+                                        ))}
+                                        {specificDates.filter(o => o.date === dateStr).length === 0 && (
+                                            <Text style={styles.unavailableText}>Unavailable</Text>
+                                        )}
+                                    </View>
                                 </View>
-                            ))
-                        )}
+                            ))}
+                        </View>
 
-                        <TouchableOpacity style={styles.timezoneRow} onPress={() => setTzPickerVisible(true)}>
-                            <MaterialCommunityIcons name="earth" size={19} color={COLORS.slate[500]} />
-                            <Text style={styles.timezoneText}>{scheduling.timezone || 'UTC'}</Text>
-                            <MaterialCommunityIcons name="pencil-outline" size={16} color={COLORS.primary} />
-                        </TouchableOpacity>
-
-                        <Text style={styles.summaryPreview}>{formatAvailabilitySummary(scheduling)}</Text>
-                    </ScrollView>
-                </View>
-            </View>
-
-            <DateRangeSheet
-                visible={dateRangeVisible}
-                scheduling={scheduling}
-                onChange={onChange}
-                onClose={() => setDateRangeVisible(false)}
-            />
+                        {/* Render Calendar for selection */}
+                        <View style={styles.calendarContainer}>
+                            <View style={styles.calendarHeader}>
+                                <TouchableOpacity onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}>
+                                    <MaterialCommunityIcons name="chevron-left" size={22} color={COLORS.slate[600]} />
+                                </TouchableOpacity>
+                                <Text style={styles.calendarMonthLabel}>{monthLabel}</Text>
+                                <TouchableOpacity onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}>
+                                    <MaterialCommunityIcons name="chevron-right" size={22} color={COLORS.slate[600]} />
+                                </TouchableOpacity>
+                            </View>
+                            <View style={styles.calendarWeekRow}>
+                                {DAYS.map((d, i) => <Text key={i} style={styles.calendarWeekday}>{d}</Text>)}
+                            </View>
+                            <View style={styles.calendarGrid}>
+                                {monthDays.map((date, i) => {
+                                    if (!date) return <View key={i} style={styles.calendarCell} />;
+                                    const dateStr = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+                                    const selected = overrideDateKeys.includes(dateStr);
+                                    const isPast = date < today;
+                                    return (
+                                        <TouchableOpacity
+                                            key={i}
+                                            style={styles.calendarCell}
+                                            onPress={() => !isPast && toggleDate(dateStr)}
+                                            disabled={isPast}
+                                        >
+                                            <View style={[styles.calendarDayCircle, selected && styles.calendarDayCircleActive]}>
+                                                <Text style={[
+                                                    styles.calendarDayText,
+                                                    selected && styles.calendarDayTextActive,
+                                                    isPast && styles.calendarDayTextDisabled,
+                                                ]}>
+                                                    {date.getDate()}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        </View>
+                    </View>
+                </ScrollView>
+                </SafeAreaView>
+            </Animated.View>
 
             <OptionPickerSheet
                 visible={tzPickerVisible}
@@ -366,170 +393,222 @@ export const AvailabilitySheet = ({ visible, scheduling, onChange, onClose }: Av
 };
 
 const styles = StyleSheet.create({
-    overlay: {
+    fullScreenContainer: {
         flex: 1,
         backgroundColor: COLORS.white,
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
     },
-    sheet: {
-        flex: 1,
-        paddingTop: SPACING.xl,
-    },
-    topRow: {
+    header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: SPACING.lg,
-        paddingBottom: SPACING.md,
+        paddingVertical: SPACING.md,
+        backgroundColor: COLORS.white,
         borderBottomWidth: 1,
         borderBottomColor: COLORS.slate[200],
     },
-    topTitle: {
-        fontSize: FONT_SIZES.xl,
+    headerTitle: {
+        fontSize: FONT_SIZES.lg,
         fontWeight: FONT_WEIGHTS.bold,
         color: COLORS.slate[900],
     },
-    saveLink: {
-        fontSize: FONT_SIZES.lg,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.primary,
-    },
-    body: {
-        flex: 1,
-        paddingHorizontal: SPACING.lg,
-    },
-    summaryCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: COLORS.slate[50],
-        borderRadius: BORDER_RADIUS.md,
-        borderWidth: 1,
-        borderColor: COLORS.slate[200],
-        padding: SPACING.md,
-        marginTop: SPACING.lg,
-    },
-    summaryTitle: {
-        fontSize: FONT_SIZES.lg,
-        fontWeight: FONT_WEIGHTS.medium,
-        color: COLORS.slate[900],
-        marginBottom: 2,
-    },
-    summarySubtitle: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.slate[500],
-    },
-    helperText: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.slate[400],
-        marginTop: SPACING.sm,
-        lineHeight: 18,
-    },
-    sectionLabel: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[700],
-        marginTop: SPACING.lg,
-        marginBottom: SPACING.sm,
-    },
-    dayCircleRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-    },
-    dayCircle: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        borderWidth: 1,
-        borderColor: COLORS.slate[300],
+    headerBtn: {
+        width: 40,
+        height: 40,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    dayCircleActive: {
-        backgroundColor: COLORS.primary,
-        borderColor: COLORS.primary,
+    scrollBody: {
+        flex: 1,
     },
-    dayCircleText: {
-        fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[600],
+    scrollContent: {
+        padding: SPACING.lg,
+        paddingBottom: 40,
+        gap: SPACING.xl,
     },
-    dayCircleTextActive: {
-        color: COLORS.white,
+    card: {
+        backgroundColor: COLORS.white,
+        borderRadius: BORDER_RADIUS.lg,
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
+        overflow: 'hidden',
     },
-    row: {
+    cardHeader: {
+        padding: SPACING.lg,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.slate[100],
+    },
+    cardHeaderRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingVertical: SPACING.md,
-        marginTop: SPACING.sm,
-        borderTopWidth: 1,
-        borderTopColor: COLORS.slate[100],
+        padding: SPACING.lg,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.slate[100],
     },
-    rowLabel: {
+    cardTitle: {
+        fontSize: FONT_SIZES.md,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.slate[900],
+    },
+    cardSubtitle: {
+        fontSize: FONT_SIZES.sm,
+        color: COLORS.slate[500],
+        marginTop: 2,
+    },
+    cardBody: {
+        padding: SPACING.lg,
+    },
+    cardBodyNoPad: {
+        padding: 0,
+    },
+    dropdownSelect: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
+        borderRadius: BORDER_RADIUS.md,
+        paddingHorizontal: SPACING.md,
+        paddingVertical: 12,
+        backgroundColor: COLORS.slate[50],
+    },
+    dropdownSelectText: {
         fontSize: FONT_SIZES.md,
         color: COLORS.slate[900],
     },
-    rangesBlock: {
-        marginTop: SPACING.sm,
-        gap: SPACING.xs,
-    },
-    dayGroup: {
-        marginTop: SPACING.lg,
-        paddingTop: SPACING.sm,
-        borderTopWidth: 1,
-        borderTopColor: COLORS.slate[100],
-    },
-    dayGroupLabel: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[700],
-        marginBottom: SPACING.sm,
-    },
-    dateGroupHeader: {
+    dayRow: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: SPACING.sm,
+        padding: SPACING.md,
+        minHeight: 64,
     },
-    rangeRow: {
+    dayRowLeft: {
+        width: 100,
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: SPACING.sm,
+    },
+    dayRowRight: {
+        flex: 1,
+        gap: SPACING.sm,
+    },
+    dayLabel: {
+        fontSize: FONT_SIZES.md,
+        fontWeight: FONT_WEIGHTS.medium,
+        color: COLORS.slate[900],
+        marginTop: 4,
+    },
+    dayLabelDisabled: {
+        color: COLORS.slate[400],
+    },
+    sameHoursLabel: {
+        fontSize: FONT_SIZES.md,
+        fontWeight: FONT_WEIGHTS.medium,
+        color: COLORS.slate[900],
+        flex: 1,
+    },
+    unavailableText: {
+        fontSize: FONT_SIZES.md,
+        color: COLORS.slate[400],
+        fontStyle: 'italic',
+        marginTop: 4,
+    },
+    addHoursBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: 4,
+        paddingVertical: 4,
+        paddingHorizontal: 8,
+        borderRadius: BORDER_RADIUS.md,
+    },
+    addHoursText: {
+        fontSize: FONT_SIZES.sm,
+        fontWeight: FONT_WEIGHTS.medium,
+        color: COLORS.primary,
+    },
+    mockupRangeRow: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: SPACING.sm,
-        marginBottom: SPACING.xs,
     },
-    timeChip: {
-        minWidth: 90,
+    mockupTimeInputs: {
+        flex: 1,
+        flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.slate[50],
-        borderRadius: BORDER_RADIUS.xs,
+        gap: SPACING.sm,
+    },
+    mockupTimeInput: {
+        flex: 1,
         borderWidth: 1,
         borderColor: COLORS.slate[200],
-        paddingHorizontal: SPACING.sm,
-        paddingVertical: 8,
+        borderRadius: BORDER_RADIUS.md,
+        backgroundColor: COLORS.slate[50],
+        paddingHorizontal: SPACING.md,
+        paddingVertical: 10,
+        alignItems: 'center',
     },
-    timeChipText: {
+    mockupTimeText: {
+        fontSize: FONT_SIZES.md,
+        color: COLORS.slate[900],
+    },
+    mockupTimeDash: {
+        fontSize: FONT_SIZES.md,
+        color: COLORS.slate[400],
+    },
+    mockupDeleteBtn: {
+        padding: SPACING.sm,
+    },
+    primaryAddBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        backgroundColor: COLORS.primary,
+        paddingHorizontal: SPACING.md,
+        paddingVertical: 8,
+        borderRadius: BORDER_RADIUS.md,
+    },
+    primaryAddBtnText: {
+        fontSize: FONT_SIZES.sm,
+        fontWeight: FONT_WEIGHTS.medium,
+        color: COLORS.white,
+    },
+    overrideList: {
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.slate[100],
+    },
+    overrideItem: {
+        padding: SPACING.lg,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.slate[100],
+    },
+    overrideItemHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: SPACING.md,
+    },
+    overrideItemTitle: {
         fontSize: FONT_SIZES.md,
         fontWeight: FONT_WEIGHTS.semibold,
         color: COLORS.slate[900],
     },
-    timeDash: {
-        color: COLORS.slate[400],
+    overrideItemBody: {
+        gap: SPACING.sm,
     },
-    addRangeBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingVertical: SPACING.xs,
-    },
-    addRangeText: {
-        fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.primary,
+    calendarContainer: {
+        padding: SPACING.lg,
     },
     calendarHeader: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        marginTop: SPACING.lg,
+        justifyContent: 'space-between',
+        marginBottom: SPACING.md,
     },
     calendarMonthLabel: {
         fontSize: FONT_SIZES.md,
@@ -538,65 +617,45 @@ const styles = StyleSheet.create({
     },
     calendarWeekRow: {
         flexDirection: 'row',
-        marginTop: SPACING.sm,
+        marginBottom: SPACING.sm,
     },
     calendarWeekday: {
         flex: 1,
         textAlign: 'center',
         fontSize: FONT_SIZES.xs,
         fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[400],
+        color: COLORS.slate[500],
     },
     calendarGrid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
     },
     calendarCell: {
-        width: `${100 / 7}%`,
+        width: '14.28%',
         aspectRatio: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
+        padding: 2,
     },
     calendarDayCircle: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        flex: 1,
+        borderRadius: BORDER_RADIUS.md,
         alignItems: 'center',
         justifyContent: 'center',
+        borderWidth: 1,
+        borderColor: 'transparent',
     },
     calendarDayCircleActive: {
         backgroundColor: COLORS.primary,
+        borderColor: COLORS.primary,
     },
     calendarDayText: {
         fontSize: FONT_SIZES.sm,
-        color: COLORS.slate[800],
+        fontWeight: FONT_WEIGHTS.medium,
+        color: COLORS.slate[700],
     },
     calendarDayTextActive: {
         color: COLORS.white,
-        fontWeight: FONT_WEIGHTS.bold,
     },
     calendarDayTextDisabled: {
         color: COLORS.slate[300],
-    },
-    timezoneRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SPACING.sm,
-        marginTop: SPACING.xl,
-        paddingTop: SPACING.md,
-        borderTopWidth: 1,
-        borderTopColor: COLORS.slate[100],
-    },
-    timezoneText: {
-        flex: 1,
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.primary,
-    },
-    summaryPreview: {
-        fontSize: FONT_SIZES.xs,
-        color: COLORS.slate[400],
-        marginTop: SPACING.sm,
-        marginBottom: SPACING.xxl,
     },
 });

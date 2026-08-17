@@ -2,21 +2,39 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Clipboard } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { COLORS, SPACING, FONT_SIZES, FONT_WEIGHTS, BORDER_RADIUS } from '../../constants/theme';
-import { EventType, EventTypeScheduling, EventTypeQuestion, createEventType, updateEventType, deleteEventType } from '../../lib/api';
+import { EventType, EventTypeScheduling, EventTypeQuestion, createEventType, updateEventType, deleteEventType, getTeamMembers } from '../../lib/api';
 import { getEventTypeBookingUrl, formatAvailabilitySummary } from '../../lib/eventTypeFormat';
 import { useAuth } from '../../contexts/AuthContext';
-import { OptionPickerSheet } from '../../components/eventTypeEditor/OptionPickerSheet';
+import { OptionPickerSheet, PickerOption } from '../../components/eventTypeEditor/OptionPickerSheet';
 import { LocationSheet } from '../../components/eventTypeEditor/LocationSheet';
 import { AvailabilitySheet } from '../../components/eventTypeEditor/AvailabilitySheet';
 import { LimitsSheet } from '../../components/eventTypeEditor/LimitsSheet';
 import { TextFieldSheet } from '../../components/eventTypeEditor/TextFieldSheet';
-import { QuestionsSheet } from '../../components/eventTypeEditor/QuestionsSheet';
+import { QuestionEditSheet } from '../../components/eventTypeEditor/QuestionEditSheet';
 import { TeamSheet } from '../../components/eventTypeEditor/TeamSheet';
 import { AppModal, AppModalType } from '../../components/AppModal';
 import { Toast } from '../../components/Toast';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
+
+const AccordionCard = ({ title, defaultExpanded = false, children }: { title: string, defaultExpanded?: boolean, children: React.ReactNode }) => {
+    const [expanded, setExpanded] = useState(defaultExpanded);
+    return (
+        <View style={styles.accordionContainer}>
+            <TouchableOpacity style={styles.accordionHeader} onPress={() => setExpanded(!expanded)} activeOpacity={0.7}>
+                <Text style={styles.accordionTitle}>{title}</Text>
+                <MaterialCommunityIcons name={expanded ? "chevron-up" : "chevron-down"} size={24} color={COLORS.slate[500]} />
+            </TouchableOpacity>
+            {expanded && (
+                <View style={styles.accordionBody}>
+                    {children}
+                </View>
+            )}
+        </View>
+    );
+};
 
 const getDeviceTimezone = () => {
     try {
@@ -68,7 +86,7 @@ const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120].map(d => ({ key: String(d), l
 
 const COLOR_OPTIONS = [
     { key: '#7C3AED', label: 'Violet', dotColor: '#7C3AED' },
-    { key: '#1A237E', label: 'Navy', dotColor: '#1A237E' },
+    { key: COLORS.brand, label: 'Navy', dotColor: COLORS.brand },
     { key: '#DC2626', label: 'Red', dotColor: '#DC2626' },
     { key: '#059669', label: 'Green', dotColor: '#059669' },
     { key: '#D97706', label: 'Amber', dotColor: '#D97706' },
@@ -80,27 +98,6 @@ const COLOR_OPTIONS = [
 type Tab = 'details' | 'more';
 type Sheet = 'color' | 'duration' | 'location' | 'availability' | 'limits' | 'description' | 'questions' | 'team' | null;
 
-/** Bold label on its own line (with optional chevron), then an icon+value row beneath — matches Calendly's field layout. */
-const FieldBlock = ({
-    label, chevron, onPress, children,
-}: { label: string; chevron?: boolean; onPress?: () => void; children: React.ReactNode }) => (
-    <TouchableOpacity style={styles.fieldBlock} onPress={onPress} disabled={!onPress} activeOpacity={0.6}>
-        <View style={styles.fieldLabelRow}>
-            <Text style={styles.fieldLabel}>{label}</Text>
-            {chevron && <MaterialCommunityIcons name="chevron-right" size={22} color={COLORS.slate[300]} />}
-        </View>
-        {children}
-    </TouchableOpacity>
-);
-
-const FieldValueRow = ({
-    icon, iconColor, value, placeholder, bordered,
-}: { icon: string; iconColor?: string; value: string; placeholder?: boolean; bordered?: boolean }) => (
-    <View style={[styles.fieldValueRow, bordered && styles.fieldValueBordered]}>
-        <MaterialCommunityIcons name={icon} size={19} color={iconColor || COLORS.slate[500]} style={styles.fieldValueIcon} />
-        <Text style={[styles.fieldValueText, placeholder && styles.fieldValuePlaceholder]} numberOfLines={1}>{value}</Text>
-    </View>
-);
 
 export default function EventTypeEditorScreen(props: any) {
     const navigation = useNavigation<any>();
@@ -122,14 +119,62 @@ export default function EventTypeEditorScreen(props: any) {
         };
     });
     const [tab, setTab] = useState<Tab>('details');
-    const [sheet, setSheet] = useState<Sheet>(null);
-    const [menuVisible, setMenuVisible] = useState(false);
+    const [sheet, setSheet] = useState<Sheet>(() => {
+        const initial = route.params?.initialSheet;
+        return ['color', 'duration', 'location', 'availability', 'limits', 'description', 'questions', 'team'].includes(initial) ? initial as Sheet : null;
+    });
     const [saving, setSaving] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
     const [resultModal, setResultModal] = useState<{ type: AppModalType; title: string; message?: string } | null>(null);
     const [toastVisible, setToastVisible] = useState(false);
     const [titleEditing, setTitleEditing] = useState(false);
+    const [questionEditIndex, setQuestionEditIndex] = useState<number | null>(null);
+
+    const [teamMembersList, setTeamMembersList] = useState<any[]>([]);
+
+    React.useEffect(() => {
+        getTeamMembers().then(setTeamMembersList).catch(console.error);
+    }, []);
+
+    const hostOptions: PickerOption[] = [
+        { key: 'you', label: user?.name || 'You', icon: 'account-circle-outline' },
+        ...teamMembersList
+            .filter(m => m.id !== user?.id && m.email !== user?.email)
+            .map(m => ({ key: String(m.id), label: m.name, icon: 'account-outline' }))
+    ];
+
+    const currentHostKey = (draft.teamMembers && draft.teamMembers.length > 0) ? String(draft.teamMembers[0].id) : 'you';
+
+    const handleHostSelect = (key: string) => {
+        if (key === 'you') {
+            updateDraft({ teamMembers: [] });
+        } else {
+            const member = teamMembersList.find(m => String(m.id) === key);
+            if (member) {
+                updateDraft({ teamMembers: [member] });
+            }
+        }
+    };
+
+    const handleSaveQuestion = (question: EventTypeQuestion) => {
+        if (questionEditIndex === null) return;
+        const next = [...(draft.questions || [])];
+        if (questionEditIndex >= next.length) {
+            next.push(question);
+        } else {
+            next[questionEditIndex] = question;
+        }
+        updateQuestions(next);
+        setQuestionEditIndex(null);
+    };
+
+    const handleDeleteQuestion = () => {
+        if (questionEditIndex === null) return;
+        const next = (draft.questions || []).filter((_, i) => i !== questionEditIndex);
+        updateQuestions(next);
+        setQuestionEditIndex(null);
+    };
 
     const updateDraft = (updates: Partial<EventType>) => setDraft(prev => ({ ...prev, ...updates }));
     const updateScheduling = (updates: Partial<EventTypeScheduling>) =>
@@ -195,45 +240,29 @@ export default function EventTypeEditorScreen(props: any) {
     };
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
             {/* Top bar */}
             <View style={styles.topBar}>
-                <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <MaterialCommunityIcons name="chevron-left" size={28} color={COLORS.primary} />
-                </TouchableOpacity>
+                <View style={styles.topBarLeft}>
+                    <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <MaterialCommunityIcons name="arrow-left" size={24} color={COLORS.slate[700]} />
+                    </TouchableOpacity>
+                    <Text style={styles.topBarTitle}>{isEditing ? 'Edit event' : 'Create event'}</Text>
+                </View>
+                
                 <View style={styles.topBarRight}>
-                    <View style={styles.toggleGroup}>
-                        <ToggleSwitch
-                            value={draft.active !== false}
-                            onValueChange={active => updateDraft({ active })}
-                        />
-                        <Text style={styles.onOffText}>{draft.active !== false ? 'On' : 'Off'}</Text>
-                    </View>
                     {isEditing && (
-                        <TouchableOpacity onPress={() => setMenuVisible(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            <MaterialCommunityIcons name="dots-vertical" size={22} color={COLORS.slate[500]} />
+                        <TouchableOpacity style={styles.iconBtn} onPress={() => setDeleteConfirmVisible(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                            <MaterialCommunityIcons name="trash-can-outline" size={24} color={COLORS.danger} />
                         </TouchableOpacity>
                     )}
                 </View>
             </View>
 
-            {menuVisible && (
-                <View style={styles.menuDropdown}>
-                    <TouchableOpacity
-                        style={styles.menuItem}
-                        onPress={() => { setMenuVisible(false); setDeleteConfirmVisible(true); }}
-                    >
-                        <MaterialCommunityIcons name="trash-can-outline" size={18} color={COLORS.danger} />
-                        <Text style={styles.menuItemText}>Delete event</Text>
-                    </TouchableOpacity>
-                </View>
-            )}
-
-            <Text style={styles.screenTitle} numberOfLines={1}>{isEditing ? 'Edit event' : 'New event'}</Text>
-
             <View style={styles.tabBar}>
                 <TouchableOpacity style={[styles.tabItem, tab === 'details' && styles.tabItemActive]} onPress={() => setTab('details')}>
-                    <Text style={[styles.tabText, tab === 'details' && styles.tabTextActive]} numberOfLines={1}>Meeting details</Text>
+                    <Text style={[styles.tabText, tab === 'details' && styles.tabTextActive]} numberOfLines={1}>Meeting Details</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.tabItem, tab === 'more' && styles.tabItemActive]} onPress={() => setTab('more')}>
                     <Text style={[styles.tabText, tab === 'more' && styles.tabTextActive]} numberOfLines={1}>More Options</Text>
@@ -242,138 +271,294 @@ export default function EventTypeEditorScreen(props: any) {
 
             <ScrollView style={styles.content} keyboardShouldPersistTaps="handled">
                 {tab === 'details' ? (
-                    <>
-                        <FieldBlock label="Name">
-                            <View style={styles.fieldValueRow}>
-                                <MaterialCommunityIcons name="format-list-bulleted" size={19} color={COLORS.slate[500]} style={styles.fieldValueIcon} />
-                                {titleEditing ? (
+                    <View style={styles.detailsContent}>
+                        {/* EVENT BASICS */}
+                        <View style={styles.cardSection}>
+                            <Text style={styles.sectionHeader}>EVENT BASICS</Text>
+                            <View style={styles.cardSectionBody}>
+                                <View style={styles.inputContainer}>
+                                    <Text style={styles.inputLabel}>Event Name</Text>
                                     <TextInput
-                                        style={styles.fieldValueText}
+                                        style={styles.textInput}
                                         value={draft.title || ''}
                                         onChangeText={title => updateDraft({ title })}
-                                        placeholder="Name"
+                                        placeholder="30 Minutes"
                                         placeholderTextColor={COLORS.slate[400]}
-                                        autoFocus
-                                        onBlur={() => setTitleEditing(false)}
                                     />
-                                ) : (
-                                    <TouchableOpacity style={styles.titleTouchable} onPress={() => setTitleEditing(true)}>
-                                        <Text
-                                            style={[styles.fieldValueText, !draft.title && styles.fieldValuePlaceholder]}
-                                            numberOfLines={1}
-                                            ellipsizeMode="tail"
-                                        >
-                                            {draft.title || 'Name'}
-                                        </Text>
-                                    </TouchableOpacity>
-                                )}
-                            </View>
-                        </FieldBlock>
-
-                        <FieldBlock label="Color" chevron onPress={() => setSheet('color')}>
-                            <FieldValueRow icon="checkbox-blank-circle" iconColor={draft.color} value={colorLabel} />
-                        </FieldBlock>
-
-                        <FieldBlock label="Duration" chevron onPress={() => setSheet('duration')}>
-                            <FieldValueRow icon="clock-outline" value={`${draft.duration} minutes`} bordered />
-                        </FieldBlock>
-
-                        <FieldBlock label="Host">
-                            <View style={styles.fieldValueRow}>
-                                <View style={styles.hostAvatar}>
-                                    <Text style={styles.hostAvatarText}>{(user?.name || '?').charAt(0).toUpperCase()}</Text>
                                 </View>
-                                <Text style={styles.fieldValueText}>{user?.name || 'You'}</Text>
+                                
+                                <View style={styles.inputContainer}>
+                                    <Text style={styles.inputLabel}>Description</Text>
+                                    <TextInput
+                                        style={[styles.textInput, styles.textArea]}
+                                        value={draft.description || ''}
+                                        onChangeText={description => updateDraft({ description })}
+                                        placeholder="Add a description..."
+                                        placeholderTextColor={COLORS.slate[400]}
+                                        multiline
+                                        numberOfLines={3}
+                                    />
+                                </View>
+
+                                <View style={styles.rowInputs}>
+                                    <TouchableOpacity style={[styles.inputContainer, { flex: 1 }]} onPress={() => setSheet('color')}>
+                                        <Text style={styles.inputLabel}>Event color</Text>
+                                        <View style={styles.selectorValueRow}>
+                                            <View style={styles.colorRow}>
+                                                <View style={[styles.colorDot, { backgroundColor: draft.color || COLORS.brand }]} />
+                                                <Text style={styles.selectorValueText}>{colorLabel}</Text>
+                                            </View>
+                                            <MaterialCommunityIcons name="chevron-down" size={20} color={COLORS.slate[500]} />
+                                        </View>
+                                    </TouchableOpacity>
+                                    
+                                    <TouchableOpacity style={[styles.inputContainer, { flex: 1, marginLeft: 16 }]} onPress={() => setSheet('duration')}>
+                                        <Text style={styles.inputLabel}>Duration</Text>
+                                        <View style={styles.selectorValueRow}>
+                                            <Text style={styles.selectorValueText}>{draft.duration} minutes</Text>
+                                            <MaterialCommunityIcons name="chevron-down" size={20} color={COLORS.slate[500]} />
+                                        </View>
+                                    </TouchableOpacity>
+                                </View>
                             </View>
-                        </FieldBlock>
-
-                        <FieldBlock label="Location" chevron onPress={() => setSheet('location')}>
-                            <FieldValueRow icon={locationIcon} value={locationLabel} placeholder={!draft.location} />
-                        </FieldBlock>
-
-                        <FieldBlock label="Availability" chevron onPress={() => setSheet('availability')}>
-                            <FieldValueRow icon="calendar-check-outline" value={formatAvailabilitySummary(scheduling)} />
-                        </FieldBlock>
-
-                        <View style={styles.segmented}>
-                            <TouchableOpacity
-                                style={[styles.segmentItem, draft.type !== 'group' && styles.segmentItemActive]}
-                                onPress={() => updateDraft({ type: 'one_on_one' })}
-                            >
-                                <Text style={[styles.segmentText, draft.type !== 'group' && styles.segmentTextActive]}>One-on-One</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.segmentItem, draft.type === 'group' && styles.segmentItemActive]}
-                                onPress={() => updateDraft({ type: 'group' })}
-                            >
-                                <Text style={[styles.segmentText, draft.type === 'group' && styles.segmentTextActive]}>Group</Text>
-                            </TouchableOpacity>
                         </View>
 
-                        {draft.type === 'group' && (
-                            <View style={[styles.fieldValueRow, { marginTop: SPACING.md }]}>
-                                <MaterialCommunityIcons name="account-group-outline" size={19} color={COLORS.slate[500]} style={styles.fieldValueIcon} />
+                        {/* MEETING TYPE */}
+                        <View style={styles.cardSection}>
+                            <Text style={styles.sectionHeader}>MEETING TYPE</Text>
+                            <View style={styles.cardSectionBody}>
+                                <View style={styles.segmentedPicker}>
+                                    <TouchableOpacity
+                                        style={[styles.segmentBtn, draft.type !== 'group' && styles.segmentBtnActive]}
+                                        onPress={() => updateDraft({ type: 'one_on_one' })}
+                                    >
+                                        <Text style={[styles.segmentBtnText, draft.type !== 'group' && styles.segmentBtnTextActive]}>One-on-One</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={[styles.segmentBtn, draft.type === 'group' && styles.segmentBtnActive]}
+                                        onPress={() => updateDraft({ type: 'group' })}
+                                    >
+                                        <Text style={[styles.segmentBtnText, draft.type === 'group' && styles.segmentBtnTextActive]}>Group</Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                                {draft.type === 'group' && (
+                                    <View style={styles.inputContainer}>
+                                        <Text style={styles.inputLabel}>Max Invitees</Text>
+                                        <TextInput
+                                            style={styles.textInput}
+                                            value={draft.max_invitees ? String(draft.max_invitees) : ''}
+                                            onChangeText={v => updateDraft({ max_invitees: parseInt(v, 10) || undefined })}
+                                            placeholder="e.g. 10"
+                                            placeholderTextColor={COLORS.slate[400]}
+                                            keyboardType="number-pad"
+                                        />
+                                    </View>
+                                )}
+
+                                <TouchableOpacity style={styles.inputContainer} onPress={() => setSheet('team')}>
+                                    <Text style={styles.inputLabel}>Host</Text>
+                                    <View style={styles.selectorValueRow}>
+                                        <View style={styles.colorRow}>
+                                            <MaterialCommunityIcons name="account-outline" size={20} color={COLORS.slate[600]} />
+                                            <Text style={styles.selectorValueText}>{hostOptions.find(o => o.key === currentHostKey)?.label || (user?.name || 'You')}</Text>
+                                        </View>
+                                        <MaterialCommunityIcons name="chevron-down" size={20} color={COLORS.slate[500]} />
+                                    </View>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity style={styles.inputContainer} onPress={() => setSheet('location')}>
+                                    <Text style={styles.inputLabel}>Location</Text>
+                                    <View style={styles.selectorValueRow}>
+                                        <View style={styles.colorRow}>
+                                            <MaterialCommunityIcons name={locationIcon} size={20} color={COLORS.slate[600]} />
+                                            <Text style={styles.selectorValueText}>{locationLabel || 'Select location'}</Text>
+                                        </View>
+                                        <MaterialCommunityIcons name="pencil-outline" size={20} color={COLORS.slate[500]} />
+                                    </View>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+
+                        {/* AVAILABILITY */}
+                        <View style={styles.cardSection}>
+                            <Text style={styles.sectionHeader}>AVAILABILITY</Text>
+                            <View style={styles.cardSectionBody}>
+                                <View style={styles.availabilitySummary}>
+                                    <View style={styles.availabilitySummaryLeft}>
+                                        <MaterialCommunityIcons name="calendar-check-outline" size={22} color={COLORS.slate[600]} style={{ marginTop: 2 }} />
+                                        <View style={{ marginLeft: 12 }}>
+                                            <Text style={styles.availabilitySummaryTitle}>Working Hours</Text>
+                                            <Text style={styles.availabilitySummaryText}>{formatAvailabilitySummary(scheduling)}</Text>
+                                        </View>
+                                    </View>
+                                    <TouchableOpacity onPress={() => setSheet('availability')}>
+                                        <Text style={styles.editText}>Edit</Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                                <View style={styles.rowInputs}>
+                                    <TouchableOpacity style={[styles.inputContainer, { flex: 1 }]} disabled>
+                                        <Text style={styles.inputLabel}>Timezone</Text>
+                                        <View style={styles.selectorValueRow}>
+                                            <Text style={styles.selectorValueText}>{scheduling.timezone}</Text>
+                                            <MaterialCommunityIcons name="chevron-down" size={20} color={COLORS.slate[500]} />
+                                        </View>
+                                    </TouchableOpacity>
+                                    
+                                    <TouchableOpacity style={[styles.inputContainer, { flex: 1, marginLeft: 16 }]} onPress={() => setSheet('limits')}>
+                                        <Text style={styles.inputLabel}>Minimum Notice</Text>
+                                        <View style={styles.selectorValueRow}>
+                                            <Text style={styles.selectorValueText}>{scheduling.minimumNotice} hr</Text>
+                                            <MaterialCommunityIcons name="chevron-down" size={20} color={COLORS.slate[500]} />
+                                        </View>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                        </View>
+                    </View>
+                ) : (
+                    <View style={styles.detailsContent}>
+                        {/* Booking Page */}
+                        <AccordionCard title="Booking Page">
+                            <View style={styles.inputContainer}>
+                                <Text style={styles.inputLabel}>Booking link</Text>
+                                <View style={styles.selectorValueRow}>
+                                    <View style={styles.colorRow}>
+                                        <MaterialCommunityIcons name="link-variant" size={20} color={COLORS.slate[600]} />
+                                        <Text style={styles.linkValue} numberOfLines={1}>{bookingUrl}</Text>
+                                    </View>
+                                    <TouchableOpacity onPress={handleCopyLink} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <MaterialCommunityIcons name="content-copy" size={18} color={COLORS.brand} />
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                            
+
+                        </AccordionCard>
+
+                        {/* Booking Limits & Buffers */}
+                        <AccordionCard title="Booking Limits & Buffers">
+                            <View style={styles.rowInputs}>
+                                <View style={[styles.inputContainer, { flex: 1 }]}>
+                                    <Text style={styles.inputLabel}>Max bookings / day</Text>
+                                    <TextInput style={styles.textInput} value={String(scheduling.dailyLimit || '')} onChangeText={v => updateScheduling({ dailyLimit: parseInt(v, 10) || 0 })} placeholder="No limit" keyboardType="numeric" />
+                                </View>
+                                <View style={[styles.inputContainer, { flex: 1, marginLeft: 12 }]}>
+                                    <Text style={styles.inputLabel}>Minimum notice (hr)</Text>
+                                    <TextInput style={styles.textInput} value={String(scheduling.minimumNotice || '')} onChangeText={v => updateScheduling({ minimumNotice: parseInt(v, 10) || 0 })} keyboardType="numeric" />
+                                </View>
+                            </View>
+
+                            <View style={styles.rowInputs}>
+                                <View style={[styles.inputContainer, { flex: 1 }]}>
+                                    <Text style={styles.inputLabel}>Buffer before (min)</Text>
+                                    <TextInput style={styles.textInput} value={String(scheduling.bufferBefore || '')} onChangeText={v => updateScheduling({ bufferBefore: parseInt(v, 10) || 0 })} placeholder="None" keyboardType="numeric" />
+                                </View>
+                                <View style={[styles.inputContainer, { flex: 1, marginLeft: 12 }]}>
+                                    <Text style={styles.inputLabel}>Buffer after (min)</Text>
+                                    <TextInput style={styles.textInput} value={String(scheduling.bufferAfter || '')} onChangeText={v => updateScheduling({ bufferAfter: parseInt(v, 10) || 0 })} placeholder="None" keyboardType="numeric" />
+                                </View>
+                            </View>
+
+                            <View style={styles.rowInputs}>
+                                <View style={[styles.inputContainer, { flex: 1 }]}>
+                                    <Text style={styles.inputLabel}>Time increments</Text>
+                                    <TextInput style={styles.textInput} value={String(draft.slot_interval || '')} onChangeText={v => updateDraft({ slot_interval: parseInt(v, 10) || 0 })} placeholder="Minutes" keyboardType="numeric" />
+                                </View>
+                                <View style={[styles.inputContainer, { flex: 1, marginLeft: 12 }]}>
+                                    <Text style={styles.inputLabel}>Booking window (d)</Text>
+                                    <TextInput style={styles.textInput} value={String(scheduling.dateRange || '')} onChangeText={v => updateScheduling({ dateRange: parseInt(v, 10) || 0 })} keyboardType="numeric" />
+                                </View>
+                            </View>
+                        </AccordionCard>
+
+                        {/* Customer Information */}
+                        <AccordionCard title="Customer Information">
+                            {draft.questions?.map((q, idx) => (
+                                <TouchableOpacity key={q.id || idx} activeOpacity={0.7} onPress={() => setQuestionEditIndex(idx)}>
+                                    <View style={styles.questionCard}>
+                                        <View style={styles.questionCardRow}>
+                                            <View style={styles.colorRow}>
+                                                <MaterialCommunityIcons name={q.type === 'email' ? "email-outline" : q.type === 'phone' ? "phone-outline" : "text"} size={20} color={COLORS.slate[600]} />
+                                                <Text style={styles.selectorValueText}>{q.question}</Text>
+                                            </View>
+                                            {q.required && (
+                                                <View style={styles.requiredBadge}>
+                                                    <Text style={styles.requiredBadgeText}>Required</Text>
+                                                </View>
+                                            )}
+                                        </View>
+                                        {q.options && q.options.length > 0 && (
+                                            <View style={styles.optionsPreview}>
+                                                {q.options.slice(0, 3).map((opt, oIdx) => (
+                                                    <Text key={oIdx} style={styles.optionPreviewText} numberOfLines={1}>• {opt}</Text>
+                                                ))}
+                                                {q.options.length > 3 && (
+                                                    <Text style={styles.optionPreviewText}>+ {q.options.length - 3} more</Text>
+                                                )}
+                                            </View>
+                                        )}
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
+                            <TouchableOpacity style={styles.addBtn} onPress={() => setQuestionEditIndex(draft.questions?.length || 0)}>
+                                <MaterialCommunityIcons name="plus" size={18} color={COLORS.brand} />
+                                <Text style={styles.addBtnText}>Add or update questions</Text>
+                            </TouchableOpacity>
+                        </AccordionCard>
+
+                        {/* Confirmation & Workflow */}
+                        <AccordionCard title="Confirmation & Workflow">
+                            <View style={styles.inputContainer}>
+                                <Text style={styles.inputLabel}>Redirect URL on Success</Text>
                                 <TextInput
-                                    style={styles.nameInput}
-                                    value={draft.max_invitees ? String(draft.max_invitees) : ''}
-                                    onChangeText={v => updateDraft({ max_invitees: parseInt(v, 10) || undefined })}
-                                    placeholder="Max invitees"
+                                    style={styles.textInput}
+                                    value={draft.redirect_url || ''}
+                                    onChangeText={redirect_url => updateDraft({ redirect_url })}
+                                    placeholder="https://example.com"
                                     placeholderTextColor={COLORS.slate[400]}
-                                    keyboardType="number-pad"
+                                    autoCapitalize="none"
                                 />
                             </View>
-                        )}
-                    </>
-                ) : (
-                    <>
-                        <FieldBlock label="Booking link" onPress={handleCopyLink}>
-                            <View style={styles.fieldValueRow}>
-                                <MaterialCommunityIcons name="link-variant" size={19} color={COLORS.slate[500]} style={styles.fieldValueIcon} />
-                                <Text style={styles.linkValue} numberOfLines={1}>{bookingUrl}</Text>
-                                <MaterialCommunityIcons name="content-copy" size={16} color={COLORS.primary} />
+                            
+                            <View style={styles.workflowRow}>
+                                <View>
+                                    <Text style={styles.workflowTitle}>Send Email Confirmation</Text>
+                                    <Text style={styles.workflowSub}>Send a calendar invite to the attendee.</Text>
+                                </View>
+                                <ToggleSwitch value={true} onValueChange={() => {}} />
                             </View>
-                        </FieldBlock>
 
-                        <FieldBlock label="Description" chevron onPress={() => setSheet('description')}>
-                            <FieldValueRow icon="text" value={draft.description || 'Provide a meeting description'} placeholder={!draft.description} />
-                        </FieldBlock>
+                            <View style={styles.workflowRow}>
+                                <View>
+                                    <Text style={styles.workflowTitle}>Send WhatsApp Confirmation</Text>
+                                    <Text style={styles.workflowSub}>Requires phone number to be collected.</Text>
+                                </View>
+                                <ToggleSwitch value={false} onValueChange={() => {}} />
+                            </View>
+                        </AccordionCard>
 
-                        <FieldBlock
-                            label="Limits and buffers"
-                            chevron
-                            onPress={() => setSheet('limits')}
-                        >
-                            <FieldValueRow icon="clock-outline" value={`Buffer times, daily limit +${limitsSummaryCount} more`} />
-                        </FieldBlock>
-
-                        <FieldBlock label="Invitee form" chevron onPress={() => setSheet('questions')}>
-                            <FieldValueRow
-                                icon="clipboard-list-outline"
-                                value={questionCount > 0 ? `${questionCount} question${questionCount > 1 ? 's' : ''}` : 'Invitee questions'}
-                                placeholder={questionCount === 0}
-                            />
-                        </FieldBlock>
-
-                        <FieldBlock label="Team" chevron onPress={() => setSheet('team')}>
-                            <FieldValueRow
-                                icon="account-group-outline"
-                                value={teamCount > 0 ? `${teamCount} member${teamCount > 1 ? 's' : ''} assigned` : 'Assign teammates as hosts'}
-                                placeholder={teamCount === 0}
-                            />
-                        </FieldBlock>
-
-                        <View style={[styles.fieldValueRow, { marginTop: SPACING.lg }]}>
-                            <MaterialCommunityIcons name="open-in-new" size={19} color={COLORS.slate[500]} style={styles.fieldValueIcon} />
-                            <TextInput
-                                style={styles.nameInput}
-                                value={draft.redirect_url || ''}
-                                onChangeText={redirect_url => updateDraft({ redirect_url })}
-                                placeholder="Redirect URL after booking (optional)"
-                                placeholderTextColor={COLORS.slate[400]}
-                                autoCapitalize="none"
-                            />
-                        </View>
-                    </>
+                        {/* Automated Reminders */}
+                        <AccordionCard title="Automated Reminders">
+                            <View style={styles.questionCard}>
+                                <View style={styles.colorRow}>
+                                    <MaterialCommunityIcons name="email-fast-outline" size={20} color={COLORS.brand} />
+                                    <View>
+                                        <Text style={styles.selectorValueText}>Email Reminder</Text>
+                                        <Text style={styles.workflowSub}>24 hours before event</Text>
+                                    </View>
+                                </View>
+                                <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                    <MaterialCommunityIcons name="delete-outline" size={20} color={COLORS.slate[500]} />
+                                </TouchableOpacity>
+                            </View>
+                            <TouchableOpacity style={styles.addBtn} onPress={() => {}}>
+                                <MaterialCommunityIcons name="bell-plus-outline" size={18} color={COLORS.brand} />
+                                <Text style={styles.addBtnText}>Add a reminder</Text>
+                            </TouchableOpacity>
+                        </AccordionCard>
+                    </View>
                 )}
             </ScrollView>
 
@@ -382,7 +567,7 @@ export default function EventTypeEditorScreen(props: any) {
                     <Text style={styles.cancelText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
-                    {saving ? <ActivityIndicator size="small" color={COLORS.white} /> : <Text style={styles.saveText}>Save</Text>}
+                    {saving ? <ActivityIndicator size="small" color={COLORS.white} /> : <Text style={styles.saveText}>Save Changes</Text>}
                 </TouchableOpacity>
             </View>
 
@@ -430,16 +615,21 @@ export default function EventTypeEditorScreen(props: any) {
                 onChangeValue={description => updateDraft({ description })}
                 onClose={() => setSheet(null)}
             />
-            <QuestionsSheet
-                visible={sheet === 'questions'}
-                questions={draft.questions || []}
-                onChange={updateQuestions}
-                onClose={() => setSheet(null)}
+            <QuestionEditSheet
+                visible={questionEditIndex !== null}
+                question={questionEditIndex !== null ? (draft.questions?.[questionEditIndex] || { id: `q_${Date.now()}`, question: '', type: 'text', required: true }) : null}
+                index={questionEditIndex === null ? 0 : (draft.questions?.slice(0, questionEditIndex).filter(q => !q.isLocked).length || 0)}
+                isNew={questionEditIndex === (draft.questions?.length || 0)}
+                onSave={handleSaveQuestion}
+                onDelete={handleDeleteQuestion}
+                onClose={() => setQuestionEditIndex(null)}
             />
-            <TeamSheet
+            <OptionPickerSheet
                 visible={sheet === 'team'}
-                selected={draft.teamMembers || []}
-                onChange={teamMembers => updateDraft({ teamMembers })}
+                title="Select Host"
+                options={hostOptions}
+                selectedKey={currentHostKey}
+                onSelect={handleHostSelect}
                 onClose={() => setSheet(null)}
             />
 
@@ -466,230 +656,344 @@ export default function EventTypeEditorScreen(props: any) {
 
             <Toast visible={toastVisible} message="Link copied to clipboard" onHide={() => setToastVisible(false)} />
         </SafeAreaView>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.white,
     },
     topBar: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
+        justifyContent: 'space-between',
         paddingHorizontal: SPACING.lg,
-        paddingTop: SPACING.sm,
+        height: 56,
+        backgroundColor: 'transparent',
+    },
+    topBarLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
     },
     topBarRight: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: SPACING.md,
+    },
+    topBarTitle: {
+        fontSize: 20,
+        fontWeight: FONT_WEIGHTS.bold,
+        color: '#001543', // text-primary
+    },
+    iconBtn: {
+        padding: 8,
+        borderRadius: 20,
     },
     toggleGroup: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: SPACING.sm + 2,
     },
-    onOffText: {
-        fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[600],
-    },
-    menuDropdown: {
-        position: 'absolute',
-        top: 48,
-        right: SPACING.lg,
-        backgroundColor: COLORS.white,
-        borderRadius: BORDER_RADIUS.sm,
-        borderWidth: 1,
-        borderColor: COLORS.slate[200],
-        paddingVertical: 4,
-        zIndex: 10,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 8,
-        elevation: 6,
-    },
-    menuItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SPACING.xs,
-        paddingHorizontal: SPACING.md,
-        paddingVertical: SPACING.sm,
-    },
-    menuItemText: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.danger,
-        fontWeight: FONT_WEIGHTS.semibold,
-    },
-    screenTitle: {
-        fontSize: 24,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[900],
-        paddingHorizontal: SPACING.lg,
-        marginTop: SPACING.md,
-        marginBottom: SPACING.lg,
-        letterSpacing: -0.4,
-    },
+
     tabBar: {
         flexDirection: 'row',
         borderBottomWidth: 1,
         borderBottomColor: COLORS.slate[200],
+        marginBottom: 24,
+        backgroundColor: 'transparent',
+        paddingHorizontal: SPACING.lg,
     },
     tabItem: {
-        flex: 1,
-        alignItems: 'center',
         paddingVertical: SPACING.sm + 2,
-        borderBottomWidth: 3,
+        paddingHorizontal: SPACING.md,
+        borderBottomWidth: 2,
         borderBottomColor: 'transparent',
     },
     tabItemActive: {
-        borderBottomColor: COLORS.primary,
+        borderBottomColor: COLORS.brand,
     },
     tabText: {
-        fontSize: FONT_SIZES.lg,
+        fontSize: 14,
         fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[500],
+        color: COLORS.slate[500], // on-surface-variant
     },
     tabTextActive: {
-        color: COLORS.slate[900],
-        fontWeight: FONT_WEIGHTS.bold,
+        color: COLORS.brand,
     },
     content: {
         flex: 1,
+    },
+    detailsContent: {
         paddingHorizontal: SPACING.lg,
+        paddingBottom: SPACING.xl * 2,
+        gap: 12, // space-y-stack-gap
     },
-    fieldBlock: {
-        paddingVertical: SPACING.lg,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.slate[100],
+    cardSection: {
+        backgroundColor: COLORS.white,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
+        padding: 12,
+        marginBottom: 12,
     },
-    fieldLabelRow: {
+    sectionHeader: {
+        fontSize: 11,
+        fontWeight: FONT_WEIGHTS.bold,
+        color: COLORS.slate[500],
+        textTransform: 'uppercase',
+        letterSpacing: 0.8,
+        marginBottom: 12,
+    },
+    cardSectionBody: {
+        gap: 8,
+    },
+    inputContainer: {
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
+        borderRadius: 8,
+        padding: 8,
+        backgroundColor: COLORS.white,
+    },
+    inputDisabled: {
+        opacity: 0.75,
+        backgroundColor: '#f2f4f6',
+    },
+    inputLabel: {
+        fontSize: 12,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.slate[500], // on-surface-variant
+        marginBottom: 4,
+    },
+    textInput: {
+        fontSize: 16,
+        color: COLORS.slate[900],
+        padding: 0,
+    },
+    textArea: {
+        minHeight: 60,
+        textAlignVertical: 'top',
+    },
+    rowInputs: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    selectorValueRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 8,
     },
-    fieldLabel: {
-        fontSize: FONT_SIZES.lg,
-        fontWeight: FONT_WEIGHTS.medium,
+    selectorValueText: {
+        flexShrink: 1,
+        fontSize: 14,
         color: COLORS.slate[900],
     },
-    fieldValueRow: {
+    colorRow: {
+        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: SPACING.sm,
+        gap: 8,
     },
-    fieldValueIcon: {
-        width: 24,
+    colorDot: {
+        width: 16,
+        height: 16,
+        borderRadius: 8,
     },
-    fieldValueText: {
+    segmentedPicker: {
+        flexDirection: 'row',
+        backgroundColor: '#f2f4f6', // surface-container-low
+        padding: 4,
+        borderRadius: 8,
+    },
+    segmentBtn: {
         flex: 1,
-        fontSize: 17,
-        color: COLORS.slate[900],
+        paddingVertical: 8,
+        paddingHorizontal: 24,
+        borderRadius: 4,
+        alignItems: 'center',
+    },
+    segmentBtnActive: {
+        backgroundColor: COLORS.white,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+        elevation: 1,
+    },
+    segmentBtnText: {
+        fontSize: 14,
         fontWeight: FONT_WEIGHTS.semibold,
-        paddingVertical: 0,
+        color: COLORS.slate[500],
     },
-    titleTouchable: {
-        flex: 1,
+    segmentBtnTextActive: {
+        color: COLORS.slate[900],
     },
-    fieldValuePlaceholder: {
-        color: COLORS.slate[400],
-        fontWeight: FONT_WEIGHTS.normal,
-    },
-    fieldValueBordered: {
+    availabilitySummary: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        padding: 12,
+        backgroundColor: '#f2f4f6', // surface-container-low
+        borderRadius: 8,
         borderWidth: 1,
-        borderColor: COLORS.slate[300],
-        borderRadius: BORDER_RADIUS.sm,
-        paddingVertical: SPACING.md,
-        paddingHorizontal: SPACING.md,
+        borderColor: COLORS.slate[200],
+    },
+    availabilitySummaryLeft: {
+        flexDirection: 'row',
+        flex: 1,
+        marginRight: 12,
+    },
+    availabilitySummaryTitle: {
+        fontSize: 14,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.slate[900],
+    },
+    availabilitySummaryText: {
+        fontSize: 12,
+        color: COLORS.slate[500],
+        marginTop: 4,
+    },
+    editText: {
+        fontSize: 12,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.brand, // secondary
     },
     linkValue: {
-        flex: 1,
-        fontSize: FONT_SIZES.md,
-        color: COLORS.primary,
+        fontSize: 14,
+        color: COLORS.brand, // secondary
         fontWeight: FONT_WEIGHTS.medium,
-    },
-    nameInput: {
-        flex: 1,
-        fontSize: FONT_SIZES.lg,
-        color: COLORS.slate[900],
-        paddingVertical: 0,
-        fontWeight: FONT_WEIGHTS.medium,
-    },
-    hostAvatar: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: COLORS.slate[100],
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    hostAvatarText: {
-        fontSize: FONT_SIZES.xs,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.slate[600],
-    },
-    segmented: {
-        flexDirection: 'row',
-        marginTop: SPACING.lg,
-        borderRadius: BORDER_RADIUS.sm,
-        borderWidth: 1,
-        borderColor: COLORS.primary,
-        overflow: 'hidden',
-    },
-    segmentItem: {
-        flex: 1,
-        paddingVertical: SPACING.sm + 2,
-        alignItems: 'center',
-        backgroundColor: COLORS.white,
-        borderRightWidth: 1,
-        borderRightColor: COLORS.primary,
-    },
-    segmentItemActive: {
-        backgroundColor: COLORS.primary,
-    },
-    segmentText: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.primary,
-    },
-    segmentTextActive: {
-        color: COLORS.white,
+        maxWidth: '80%',
     },
     footer: {
         flexDirection: 'row',
-        gap: SPACING.sm,
-        padding: SPACING.lg,
+        justifyContent: 'flex-end',
+        gap: 12,
+        padding: 16,
         borderTopWidth: 1,
-        borderTopColor: COLORS.slate[100],
+        borderTopColor: COLORS.slate[200],
+        backgroundColor: COLORS.white,
     },
     cancelBtn: {
-        flex: 1,
-        height: 40,
-        borderRadius: BORDER_RADIUS.full,
-        backgroundColor: COLORS.primaryLight,
+        paddingVertical: 8,
+        paddingHorizontal: 24,
+        borderRadius: 8,
+        backgroundColor: COLORS.slate[100], // surface-container
+        minHeight: 48,
         alignItems: 'center',
         justifyContent: 'center',
     },
     cancelText: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.primary,
+        fontSize: 14,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.slate[600], // on-surface-variant
     },
     saveBtn: {
-        flex: 1,
-        height: 40,
-        borderRadius: BORDER_RADIUS.full,
-        backgroundColor: COLORS.info,
+        paddingVertical: 8,
+        paddingHorizontal: 24,
+        borderRadius: 8,
+        backgroundColor: COLORS.brand, // secondary
+        minHeight: 48,
         alignItems: 'center',
         justifyContent: 'center',
     },
     saveText: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.bold,
+        fontSize: 14,
+        fontWeight: FONT_WEIGHTS.semibold,
         color: COLORS.white,
+    },
+    accordionContainer: {
+        backgroundColor: COLORS.white,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
+        marginBottom: 12,
+        overflow: 'hidden',
+    },
+    accordionHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 16,
+    },
+    accordionTitle: {
+        fontSize: 18,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.slate[900],
+    },
+    accordionBody: {
+        padding: 16,
+        borderTopWidth: 1,
+        borderTopColor: COLORS.slate[100],
+        marginTop: 4,
+        gap: 12,
+    },
+    questionCard: {
+        flexDirection: 'column',
+        padding: 12,
+        backgroundColor: '#f2f4f6', // surface-container-low
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: COLORS.slate[200],
+    },
+    questionCardRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    optionsPreview: {
+        marginTop: 8,
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: COLORS.slate[200],
+    },
+    optionPreviewText: {
+        fontSize: 12,
+        color: COLORS.slate[500],
+        marginBottom: 2,
+    },
+    requiredBadge: {
+        backgroundColor: '#d9dadc', // surface-dim
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 4,
+    },
+    requiredBadgeText: {
+        fontSize: 11,
+        fontWeight: FONT_WEIGHTS.bold,
+        color: COLORS.slate[700],
+    },
+    addBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 10,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: COLORS.slate[300],
+        borderRadius: 8,
+        marginTop: 4,
+        gap: 8,
+    },
+    addBtnText: {
+        fontSize: 14,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.brand,
+    },
+    workflowRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 12,
+        borderTopWidth: 1,
+        borderTopColor: COLORS.slate[100],
+    },
+    workflowTitle: {
+        fontSize: 14,
+        fontWeight: FONT_WEIGHTS.semibold,
+        color: COLORS.slate[900],
+    },
+    workflowSub: {
+        fontSize: 12,
+        color: COLORS.slate[500],
+        marginTop: 2,
     },
 });

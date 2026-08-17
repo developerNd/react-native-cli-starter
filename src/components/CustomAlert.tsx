@@ -39,10 +39,10 @@ export const CustomAlert = ({
     const getIcon = () => {
         switch (type) {
             case 'success': return { name: 'check-circle', color: COLORS.success };
-            case 'error': return { name: 'error', color: '#EF4444' };
+            case 'error': return { name: 'error', color: COLORS.brand };
             case 'warning': return { name: 'warning', color: '#F59E0B' };
-            case 'info': return { name: 'info', color: COLORS.primary };
-            default: return { name: 'info', color: COLORS.primary };
+            case 'info': return { name: 'info', color: COLORS.brand };
+            default: return { name: 'info', color: COLORS.brand };
         }
     };
 
@@ -104,12 +104,12 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(0,0,0,0.5)',
         justifyContent: 'center',
         alignItems: 'center',
-        padding: SPACING.lg,
+        padding: 16,
     },
     content: {
-        backgroundColor: COLORS.white,
-        borderRadius: BORDER_RADIUS.xl,
-        padding: SPACING.xl,
+        backgroundColor: '#ffffff',
+        borderRadius: 20,
+        padding: 24,
         width: Math.min(width - 40, 340),
         alignItems: 'center',
         shadowColor: "#000",
@@ -127,47 +127,47 @@ const styles = StyleSheet.create({
         borderRadius: 32,
         justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: SPACING.lg,
+        marginBottom: 16,
     },
     title: {
         fontSize: 18,
         fontWeight: '700',
-        color: COLORS.text,
-        marginBottom: SPACING.sm,
+        color: '#1b1b1f',
+        marginBottom: 8,
         textAlign: 'center',
     },
     message: {
         fontSize: 14,
-        color: COLORS.textSecondary,
+        color: '#44464f',
         textAlign: 'center',
-        marginBottom: SPACING.xl,
+        marginBottom: 24,
         lineHeight: 20,
     },
     footer: {
         flexDirection: 'row',
-        gap: SPACING.md,
+        gap: 12,
         width: '100%',
     },
     btn: {
         flex: 1,
         paddingVertical: 12,
-        borderRadius: BORDER_RADIUS.md,
+        borderRadius: 100,
         alignItems: 'center',
         justifyContent: 'center',
     },
     cancelBtn: {
-        backgroundColor: '#F1F5F9',
+        backgroundColor: 'transparent',
         borderWidth: 1,
-        borderColor: COLORS.border,
+        borderColor: '#c5c6d0',
     },
     cancelBtnText: {
         fontSize: 14,
         fontWeight: '600',
-        color: COLORS.textSecondary,
+        color: '#44464f',
     },
     confirmBtnText: {
         fontSize: 14,
         fontWeight: '600',
-        color: COLORS.white,
+        color: '#ffffff',
     },
 });

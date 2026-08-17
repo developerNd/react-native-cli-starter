@@ -7,6 +7,7 @@ export interface PickerOption {
     key: string;
     label: string;
     dotColor?: string;
+    icon?: string;
 }
 
 interface OptionPickerSheetProps {
@@ -34,6 +35,7 @@ export const OptionPickerSheet = ({ visible, title, options, selectedKey, onSele
                                     style={styles.row}
                                     onPress={() => { onSelect(opt.key); onClose(); }}
                                 >
+                                    {opt.icon && <MaterialCommunityIcons name={opt.icon} size={20} color={COLORS.slate[500]} />}
                                     {opt.dotColor && <View style={[styles.dot, { backgroundColor: opt.dotColor }]} />}
                                     <Text style={styles.rowLabel}>{opt.label}</Text>
                                     {selected && <MaterialCommunityIcons name="check" size={20} color={COLORS.primary} />}

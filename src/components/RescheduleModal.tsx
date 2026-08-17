@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
     Modal,
     View,
@@ -7,9 +7,14 @@ import {
     TouchableOpacity,
     ScrollView,
     ActivityIndicator,
+    Animated,
+    Dimensions,
+    Platform
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { COLORS, BORDER_RADIUS, SPACING, FONT_SIZES, FONT_WEIGHTS } from '../constants/theme';
+import { COLORS } from '../constants/theme';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface RescheduleModalProps {
     visible: boolean;
@@ -63,27 +68,74 @@ export const RescheduleModal = ({ visible, onClose, onConfirm }: RescheduleModal
     const [selectedTime, setSelectedTime] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
+    const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+    const backdropAnim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        if (visible) {
+            Animated.parallel([
+                Animated.spring(slideAnim, {
+                    toValue: 0,
+                    useNativeDriver: true,
+                    tension: 65,
+                    friction: 11,
+                }),
+                Animated.timing(backdropAnim, {
+                    toValue: 1,
+                    duration: 200,
+                    useNativeDriver: true,
+                }),
+            ]).start();
+        } else {
+            Animated.parallel([
+                Animated.timing(slideAnim, {
+                    toValue: SCREEN_HEIGHT,
+                    duration: 220,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(backdropAnim, {
+                    toValue: 0,
+                    duration: 200,
+                    useNativeDriver: true,
+                }),
+            ]).start();
+        }
+    }, [visible]);
+
     const handleConfirm = async () => {
         if (!selectedDate || !selectedTime) return;
         try {
             setSaving(true);
             await onConfirm(selectedDate, selectedTime);
+            onClose();
         } finally {
             setSaving(false);
         }
     };
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={styles.overlay}>
-                <View style={styles.sheet}>
-                    <View style={styles.header}>
-                        <Text style={styles.title}>Reschedule Meeting</Text>
-                        <TouchableOpacity onPress={onClose} disabled={saving}>
-                            <MaterialIcons name="close" size={22} color={COLORS.slate[500]} />
+        <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+            <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+                <TouchableOpacity style={{ flex: 1 }} onPress={onClose} activeOpacity={1} disabled={saving} />
+            </Animated.View>
+
+            <Animated.View style={[styles.sheet, { transform: [{ translateY: slideAnim }] }]}>
+                <View style={styles.headerContainer}>
+                    <View style={styles.dragHandle} />
+                    <View style={styles.headerRow}>
+                        <View style={styles.headerTitleWrap}>
+                            <View style={styles.headerTitleIcon}>
+                                <MaterialIcons name="event" size={20} color={COLORS.brand} />
+                            </View>
+                            <Text style={styles.headerTitle}>Reschedule Meeting</Text>
+                        </View>
+                        <TouchableOpacity style={styles.closeBtn} onPress={onClose} disabled={saving}>
+                            <MaterialIcons name="close" size={20} color="#44464f" />
                         </TouchableOpacity>
                     </View>
+                </View>
 
+                <View style={styles.content}>
                     <Text style={styles.label}>Select Date</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateRow}>
                         {dateOptions.map(opt => (
@@ -92,6 +144,7 @@ export const RescheduleModal = ({ visible, onClose, onConfirm }: RescheduleModal
                                 style={[styles.dateChip, selectedDate === opt.key && styles.dateChipActive]}
                                 onPress={() => setSelectedDate(opt.key)}
                                 disabled={saving}
+                                activeOpacity={0.7}
                             >
                                 <Text style={[styles.dateChipDay, selectedDate === opt.key && styles.dateChipTextActive]}>
                                     {opt.dayLabel}
@@ -111,6 +164,7 @@ export const RescheduleModal = ({ visible, onClose, onConfirm }: RescheduleModal
                                 style={[styles.timeSlot, selectedTime === slot && styles.timeSlotActive]}
                                 onPress={() => setSelectedTime(slot)}
                                 disabled={saving}
+                                activeOpacity={0.7}
                             >
                                 <Text style={[styles.timeSlotText, selectedTime === slot && styles.dateChipTextActive]}>
                                     {formatSlotLabel(slot)}
@@ -118,124 +172,207 @@ export const RescheduleModal = ({ visible, onClose, onConfirm }: RescheduleModal
                             </TouchableOpacity>
                         ))}
                     </ScrollView>
+                </View>
 
+                <View style={styles.footer}>
+                    <TouchableOpacity style={styles.cancelBtn} onPress={onClose} disabled={saving} activeOpacity={0.7}>
+                        <Text style={styles.cancelText}>Cancel</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity
                         style={[styles.confirmBtn, (!selectedTime || saving) && styles.confirmBtnDisabled]}
                         onPress={handleConfirm}
                         disabled={!selectedTime || saving}
+                        activeOpacity={0.85}
                     >
                         {saving ? (
-                            <ActivityIndicator size="small" color={COLORS.white} />
+                            <ActivityIndicator size="small" color="#ffffff" />
                         ) : (
-                            <Text style={styles.confirmText}>Confirm New Time</Text>
+                            <>
+                                <MaterialIcons name="check" size={20} color="#ffffff" />
+                                <Text style={styles.confirmText}>Confirm New Time</Text>
+                            </>
                         )}
                     </TouchableOpacity>
                 </View>
-            </View>
+            </Animated.View>
         </Modal>
     );
 };
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(15, 23, 42, 0.5)',
-        justifyContent: 'flex-end',
+    backdrop: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(0, 0, 0, 0.4)',
     },
     sheet: {
-        backgroundColor: COLORS.white,
-        borderTopLeftRadius: BORDER_RADIUS.xxl,
-        borderTopRightRadius: BORDER_RADIUS.xxl,
-        padding: SPACING.lg,
-        maxHeight: '80%',
+        position: 'absolute',
+        bottom: 0, left: 0, right: 0,
+        backgroundColor: '#ffffff',
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+        elevation: 20,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 10,
     },
-    header: {
+    headerContainer: {
+        alignItems: 'center',
+        paddingTop: 8,
+        paddingBottom: 16,
+        paddingHorizontal: 20,
+        borderBottomWidth: 1,
+        borderBottomColor: '#e3e2e6',
+    },
+    dragHandle: {
+        width: 48,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: '#c5c6d0',
+        marginBottom: 16,
+    },
+    headerRow: {
+        width: '100%',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: SPACING.lg,
     },
-    title: {
-        fontSize: FONT_SIZES.lg,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.slate[900],
+    headerTitleWrap: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    headerTitleIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 12,
+        backgroundColor: COLORS.brandOverlay,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    headerTitle: {
+        fontSize: 20,
+        fontWeight: '600',
+        color: '#1b1b1f',
+    },
+    closeBtn: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'transparent',
+    },
+    content: {
+        padding: 24,
     },
     label: {
-        fontSize: FONT_SIZES.xs,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.slate[400],
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#44464f',
         textTransform: 'uppercase',
         letterSpacing: 0.5,
-        marginBottom: SPACING.sm,
+        marginBottom: 12,
     },
     dateRow: {
-        marginBottom: SPACING.lg,
+        marginBottom: 24,
     },
     dateChip: {
         alignItems: 'center',
         justifyContent: 'center',
-        width: 64,
-        paddingVertical: SPACING.sm,
-        borderRadius: BORDER_RADIUS.lg,
+        width: 72,
+        paddingVertical: 12,
+        borderRadius: 16,
         borderWidth: 1,
-        borderColor: COLORS.slate[200],
-        marginRight: SPACING.sm,
+        borderColor: '#e3e2e6',
+        backgroundColor: '#ffffff',
+        marginRight: 12,
     },
     dateChipActive: {
-        backgroundColor: COLORS.primary,
-        borderColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
+        borderColor: COLORS.brand,
     },
     dateChipDay: {
-        fontSize: FONT_SIZES.xs,
-        color: COLORS.slate[400],
-        marginBottom: 2,
+        fontSize: 12,
+        color: '#44464f',
+        marginBottom: 4,
     },
     dateChipLabel: {
-        fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[800],
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#1b1b1f',
     },
     dateChipTextActive: {
-        color: COLORS.white,
+        color: '#ffffff',
     },
     timeGridScroll: {
         maxHeight: 220,
-        marginBottom: SPACING.lg,
     },
     timeGrid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        gap: SPACING.sm,
+        gap: 12,
     },
     timeSlot: {
-        paddingVertical: SPACING.sm,
-        paddingHorizontal: SPACING.md,
-        borderRadius: BORDER_RADIUS.md,
+        width: '30%',
+        paddingVertical: 12,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: COLORS.slate[200],
+        borderColor: '#e3e2e6',
+        backgroundColor: '#ffffff',
+        alignItems: 'center',
     },
     timeSlotActive: {
-        backgroundColor: COLORS.primary,
-        borderColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
+        borderColor: COLORS.brand,
     },
     timeSlotText: {
-        fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.slate[700],
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1b1b1f',
     },
-    confirmBtn: {
-        height: 52,
-        borderRadius: BORDER_RADIUS.lg,
-        backgroundColor: COLORS.primary,
+    footer: {
+        flexDirection: 'row',
+        paddingHorizontal: 20,
+        paddingTop: 16,
+        gap: 16,
+        borderTopWidth: 1,
+        borderTopColor: '#e3e2e6',
+    },
+    cancelBtn: {
+        flex: 1,
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderRadius: 100,
+        borderWidth: 1,
+        borderColor: '#c5c6d0',
         alignItems: 'center',
         justifyContent: 'center',
+        backgroundColor: 'transparent',
+    },
+    cancelText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1b1b1f',
+    },
+    confirmBtn: {
+        flex: 1.5,
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderRadius: 100,
+        backgroundColor: COLORS.brand,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
     },
     confirmBtnDisabled: {
-        opacity: 0.5,
+        backgroundColor: '#e3e2e6',
     },
     confirmText: {
-        color: COLORS.white,
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.bold,
+        color: '#ffffff',
+        fontSize: 14,
+        fontWeight: '600',
     },
 });

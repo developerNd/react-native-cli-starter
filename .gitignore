@@ -33,7 +33,7 @@ local.properties
 .cxx/
 *.keystore
 !debug.keystore
-
+*.jks
 # node.js
 #
 node_modules/

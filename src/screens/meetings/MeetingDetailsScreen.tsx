@@ -1,55 +1,58 @@
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-    Image,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
     View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    TouchableOpacity,
     Linking,
+    Share,
+    Image,
+    Dimensions,
 } from 'react-native';
-import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScreenHeader } from '../../components/ScreenHeader';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import Icon from 'react-native-vector-icons/Ionicons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { getLead, deleteMeeting, rescheduleMeeting, assignMeetingHost, updateMeeting, TeamMember } from '../../lib/api';
 import { COLORS } from '../../constants/theme';
-import { Meeting } from '../../types/meeting';
-import { QuickActionModal } from '../../components/QuickActionModal';
+import { MeetingActionSheet } from '../../components/MeetingActionSheet';
+import { EditableTextCard } from '../../components/EditableTextCard';
 import { RescheduleModal } from '../../components/RescheduleModal';
 import { AppModal, AppModalType } from '../../components/AppModal';
 import { HostAssignModal } from '../../components/HostAssignModal';
-import { EditableTextCard } from '../../components/EditableTextCard';
-import { updateLead, getLead, Lead, deleteMeeting, rescheduleMeeting, assignMeetingHost, updateMeeting, TeamMember } from '../../lib/api';
-import { toCallablePhone } from '../../lib/phone';
 
+const calendarImage = require('../../assets/images/meeting_calendar.png');
+
+type TabType = 'details' | 'questions' | 'notes';
 
 export default function MeetingDetailsScreen(props: any) {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
-    const { meeting: initialMeeting } = route.params as { meeting?: Meeting } || {};
-    const [meeting, setMeeting] = React.useState<Meeting | undefined>(initialMeeting);
-    const [quickActionVisible, setQuickActionVisible] = React.useState(false);
-    const [rescheduleVisible, setRescheduleVisible] = React.useState(false);
-    const [cancelConfirmVisible, setCancelConfirmVisible] = React.useState(false);
-    const [cancelling, setCancelling] = React.useState(false);
-    const [hostModalVisible, setHostModalVisible] = React.useState(false);
-    const [resultModal, setResultModal] = React.useState<{ type: AppModalType; title: string; message?: string } | null>(null);
+    const screenWidth = Dimensions.get('window').width;
+    const scrollViewRef = useRef<ScrollView>(null);
+    const { meeting: initialMeeting, isHistory = false } = route.params as { meeting?: any, isHistory?: boolean } || {};
+
+    const [meeting, setMeeting] = useState<any>(initialMeeting);
+    const [activeTab, setActiveTab] = useState<TabType>('details');
+    const [actionSheetVisible, setActionSheetVisible] = useState(false);
+    const [rescheduleVisible, setRescheduleVisible] = useState(false);
+    const [hostAssignVisible, setHostAssignVisible] = useState(false);
+    const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
+    const [resultModal, setResultModal] = useState<{ type: AppModalType; title: string; message?: string } | null>(null);
 
     const showResult = (type: AppModalType, title: string, message?: string) => {
         setResultModal({ type, title, message });
     };
 
-    React.useEffect(() => {
+    useEffect(() => {
         const fetchLeadDetails = async () => {
             if (meeting?.lead?.id && !meeting.lead.email) {
                 try {
                     const fullLead = await getLead(meeting.lead.id);
                     if (fullLead) {
-                        setMeeting(prev => prev ? ({
-                            ...prev,
-                            lead: fullLead
-                        }) : prev);
+                        setMeeting((prev: any) => prev ? ({ ...prev, lead: { ...prev.lead, ...fullLead } }) : prev);
                     }
                 } catch (error) {
                     console.error('Error fetching lead details:', error);
@@ -61,73 +64,47 @@ export default function MeetingDetailsScreen(props: any) {
 
     const safeParseDate = (dateString: string) => {
         if (!dateString) return new Date();
-        if (dateString.includes('T') || dateString.includes('Z')) {
-            return new Date(dateString);
-        }
+        if (dateString.includes('T') || dateString.includes('Z')) return new Date(dateString);
         return new Date(dateString.replace(' ', 'T') + 'Z');
     };
 
-    const formatDateMinimal = (dateString?: string) => {
+    const formatFullDate = (dateString?: string) => {
         if (!dateString) return 'Date not set';
-        const date = safeParseDate(dateString);
-        const day = date.getUTCDate();
-        const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toLowerCase();
-        const year = date.getUTCFullYear();
-        return `${day} ${month} ${year}`;
+        return safeParseDate(dateString).toLocaleDateString('en-US', {
+            weekday: 'short', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+        });
     };
 
     const formatTimeRange = (start?: string, end?: string) => {
         if (!start || !end) return 'Time not set';
-        const s = safeParseDate(start);
-        const e = safeParseDate(end);
-        
-        const options: Intl.DateTimeFormatOptions = { 
-            hour: 'numeric', 
-            minute: '2-digit', 
-            hour12: true, 
-            timeZone: 'UTC' 
-        };
-        
-        return `${s.toLocaleTimeString('en-US', options)} - ${e.toLocaleTimeString('en-US', options)}`;
+        const opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' };
+        return `${safeParseDate(start).toLocaleTimeString('en-US', opts)} - ${safeParseDate(end).toLocaleTimeString('en-US', opts)}`;
     };
 
-    const handleUpdateLead = async (updates: Partial<Lead>) => {
-        if (!meeting?.lead?.id) return;
-        try {
-            await updateLead(meeting.lead.id, updates);
-            setMeeting(prev => prev ? ({
-                ...prev,
-                lead: {
-                    ...prev.lead!,
-                    ...updates
-                }
-            }) : prev);
-        } catch (error) {
-            console.error('Failed to update lead:', error);
-            showResult('error', 'Error', 'Failed to update lead information');
+    const getDuration = (start?: string, end?: string) => {
+        if (!start || !end) return 30;
+        return Math.max(15, Math.round((safeParseDate(end).getTime() - safeParseDate(start).getTime()) / 60000));
+    };
+
+    const getStatusColor = (status: string) => {
+        switch (status?.toLowerCase()) {
+            case 'confirmed': case 'scheduled': return '#8B5CF6';
+            case 'completed': return COLORS.success;
+            case 'cancelled': return COLORS.danger;
+            case 'rescheduled': return COLORS.warning;
+            default: return COLORS.slate[400];
         }
     };
 
-    const handleCall = (phone?: string) => {
-        if (!phone) {
-            showResult('error', 'Error', 'No phone number available');
-            return;
-        }
-        Linking.openURL(`tel:${toCallablePhone(phone)}`);
-    };
-
-    const handleWhatsApp = (phone?: string) => {
-        if (!phone) {
-            showResult('error', 'Error', 'No phone number available');
-            return;
-        }
-        const cleanPhone = phone.replace(/\D/g, '');
-        Linking.openURL(`whatsapp://send?phone=${cleanPhone}`);
+    const handleShare = async () => {
+        setActionSheetVisible(false);
+        const link = meeting?.meeting_link || `https://leadbajaar.com/m/${meeting?.id}`;
+        try { await Share.share({ message: `Join our meeting: ${link}` }); } catch (e) {}
     };
 
     const handleCancelMeeting = () => {
-        if (!meeting?.id) return;
-        setCancelConfirmVisible(true);
+        setActionSheetVisible(false);
+        setTimeout(() => setCancelConfirmVisible(true), 500);
     };
 
     const confirmCancelMeeting = async () => {
@@ -135,10 +112,7 @@ export default function MeetingDetailsScreen(props: any) {
         try {
             setCancelling(true);
             const result = await deleteMeeting(meeting.id);
-            setMeeting(prev => prev ? ({
-                ...prev,
-                status: result?.booking?.status || 'cancelled',
-            }) : prev);
+            setMeeting((prev: any) => prev ? ({ ...prev, status: result?.booking?.status || 'cancelled' }) : prev);
             setCancelConfirmVisible(false);
             showResult('success', 'Meeting Cancelled', 'This meeting has been marked as cancelled.');
         } catch (error: any) {
@@ -152,24 +126,43 @@ export default function MeetingDetailsScreen(props: any) {
     const handleReschedule = async (date: string, time: string) => {
         if (!meeting?.id) return;
         try {
-            const start = safeParseDate(meeting.start_time);
-            const end = safeParseDate(meeting.end_time);
-            const durationMinutes = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60000));
-
+            const durationMinutes = getDuration(meeting.start_time, meeting.end_time);
             const result = await rescheduleMeeting(meeting.id, date, time, durationMinutes);
             const updatedBooking = result?.booking;
-
-            setMeeting(prev => prev ? ({
+            setMeeting((prev: any) => prev ? ({
                 ...prev,
                 start_time: updatedBooking?.start_time || prev.start_time,
                 end_time: updatedBooking?.end_time || prev.end_time,
                 status: updatedBooking?.status || 'confirmed',
             }) : prev);
-
             setRescheduleVisible(false);
             showResult('success', 'Success', 'Meeting rescheduled successfully.');
         } catch (error: any) {
             showResult('error', 'Error', error?.message || 'Failed to reschedule meeting');
+        }
+    };
+
+    const handleSaveNotes = async (notes: string) => {
+        if (!meeting?.id) return;
+        try {
+            await updateMeeting(meeting.id, { notes });
+            setMeeting((prev: any) => prev ? ({ ...prev, notes }) : prev);
+            showResult('success', 'Saved', 'Meeting notes updated successfully.');
+        } catch (error: any) {
+            showResult('error', 'Error', error?.message || 'Failed to save notes');
+            throw error;
+        }
+    };
+
+    const handleSaveOutcome = async (outcome: string) => {
+        if (!meeting?.id) return;
+        try {
+            await updateMeeting(meeting.id, { outcome });
+            setMeeting((prev: any) => prev ? ({ ...prev, outcome }) : prev);
+            showResult('success', 'Saved', 'Meeting outcome updated successfully.');
+        } catch (error: any) {
+            showResult('error', 'Error', error?.message || 'Failed to save outcome');
+            throw error;
         }
     };
 
@@ -178,613 +171,359 @@ export default function MeetingDetailsScreen(props: any) {
         try {
             const result = await assignMeetingHost(meeting.id, member?.id ?? null);
             const updatedBooking = result?.booking;
-            setMeeting(prev => prev ? ({
+            setMeeting((prev: any) => prev ? ({
                 ...prev,
                 user_id: updatedBooking?.user_id ?? member?.id ?? null,
                 assigned_to: member ? { id: member.id, name: member.name, email: member.email } : null,
             }) : prev);
-            setHostModalVisible(false);
+            setHostAssignVisible(false);
             showResult('success', 'Success', member ? `Assigned to ${member.name}.` : 'Host unassigned.');
         } catch (error: any) {
             showResult('error', 'Error', error?.message || 'Failed to assign host');
         }
     };
 
-    const handleSaveNotes = async (notes: string) => {
-        if (!meeting?.id) return;
-        await updateMeeting(meeting.id, { notes });
-        setMeeting(prev => prev ? ({ ...prev, notes }) : prev);
-    };
+    const manageOptions = [
+        { key: 'reschedule', label: 'Reschedule invitee', icon: 'calendar-outline', onPress: () => { setActionSheetVisible(false); setTimeout(() => setRescheduleVisible(true), 500); } },
+        { key: 'share', label: 'Share rescheduling link', icon: 'share-social-outline', onPress: handleShare },
+        { key: 'cancel', label: 'Cancel meeting', icon: 'trash-outline', onPress: handleCancelMeeting }
+    ];
 
-    const handleSaveOutcome = async (outcome: string) => {
-        if (!meeting?.id) return;
-        await updateMeeting(meeting.id, { outcome });
-        setMeeting(prev => prev ? ({ ...prev, outcome }) : prev);
-    };
+    const IconBadge = ({ name, library = 'ion' }: { name: string; library?: 'ion' | 'mat' }) => (
+        <View style={styles.iconBadge}>
+            {library === 'mat'
+                ? <MaterialIcons name={name} size={18} color={COLORS.brand} />
+                : <Icon name={name} size={18} color={COLORS.brand} />}
+        </View>
+    );
 
-    const getStageStyle = (stage: string) => {
-        switch (stage) {
-            case 'Lead':
-            case 'New':
-                return { bg: '#DBEAFE', text: '#1E40AF' };
-            case 'Appointment Booked':
-                return { bg: '#F3E8FF', text: '#6B21A8' };
-            case 'Qualified':
-                return { bg: '#DCFCE7', text: '#166534' };
-            case 'Disqualified':
-                return { bg: '#FEE2E2', text: '#991B1B' };
-            case 'Not Connected':
-                return { bg: '#F3F4F6', text: '#1F2937' };
-            case 'Deal Closed':
-                return { bg: '#D1FAE5', text: '#065F46' };
-            case 'DNP':
-                return { bg: '#FFEDD5', text: '#9A3412' };
-            case 'Follow Up':
-                return { bg: '#CFFAFE', text: '#155E75' };
-            case 'Call Back':
-                return { bg: '#E0E7FF', text: '#3730A3' };
-            case 'Consultation':
-                return { bg: '#EDE9FE', text: '#5B21B6' };
-            case 'Not Interested':
-                return { bg: '#FFE4E6', text: '#9F1239' };
-            case 'Broadcast Done':
-                return { bg: '#CCFBF1', text: '#115E59' };
-            case 'Wrong Number':
-                return { bg: '#FEE2E2', text: '#991B1B' };
-            case 'Payment Received':
-                return { bg: '#DCFCE7', text: '#166534' };
-            default:
-                return { bg: '#F1F5F9', text: '#64748B' };
-        }
-    };
+    const renderDetails = () => (
+        <View style={styles.tabContent}>
+            <View style={styles.sectionCard}>
+                <View style={styles.cardHeaderRow}>
+                    <IconBadge name="calendar-outline" />
+                    <Text style={styles.cardSectionTitle}>MEETING DETAILS</Text>
+                </View>
+                <View style={styles.detailsGrid}>
+                    <View style={styles.detailItem}>
+                        <IconBadge name="videocam-outline" />
+                        <View style={styles.detailText}>
+                            <Text style={styles.detailLabel}>Meeting type</Text>
+                            <Text style={styles.detailValue}>{meeting?.location || 'Video'}</Text>
+                        </View>
+                    </View>
+                    <View style={styles.detailItem}>
+                        <IconBadge name="time-outline" />
+                        <View style={styles.detailText}>
+                            <Text style={styles.detailLabel}>Duration</Text>
+                            <Text style={styles.detailValue}>{getDuration(meeting?.start_time, meeting?.end_time)} Min Meeting</Text>
+                        </View>
+                    </View>
+                </View>
+            </View>
+
+            <View style={styles.sectionCard}>
+                <View style={styles.cardHeaderRow}>
+                    <IconBadge name="person-outline" />
+                    <Text style={styles.cardSectionTitle}>HOST</Text>
+                </View>
+                <TouchableOpacity style={styles.hostRow} onPress={() => !isHistory && setHostAssignVisible(true)} disabled={isHistory}>
+                    <View style={styles.hostAvatar}>
+                        <Text style={styles.hostInitials}>{meeting?.assigned_to?.name?.substring(0, 2).toUpperCase() || 'SA'}</Text>
+                    </View>
+                    <Text style={styles.hostName}>{meeting?.assigned_to?.name || 'Super Admin'}</Text>
+                    <View style={styles.hostBadge}><Text style={styles.hostBadgeText}>Host</Text></View>
+                    <View style={{ flex: 1 }} />
+                    {!isHistory && <Icon name="chevron-forward" size={18} color={COLORS.slate[400]} />}
+                </TouchableOpacity>
+            </View>
+
+            <View style={styles.sectionCard}>
+                <View style={styles.cardHeaderRow}>
+                    <IconBadge name="people-outline" />
+                    <Text style={styles.cardSectionTitle}>INVITE DETAILS</Text>
+                </View>
+                <View style={styles.inviteeRow}>
+                    <View style={styles.inviteeAvatar}>
+                        <Text style={styles.inviteeInitials}>{meeting?.lead?.name?.charAt(0).toUpperCase() || '?'}</Text>
+                    </View>
+                    <View>
+                        <Text style={styles.inviteeName}>{meeting?.lead?.name || 'Guest'}</Text>
+                        <View style={styles.confirmedBadge}>
+                            <Icon name="checkmark" size={11} color="#16a34a" />
+                            <Text style={styles.confirmedText}>{meeting?.status ? meeting.status.charAt(0).toUpperCase() + meeting.status.slice(1) : 'Confirmed'}</Text>
+                        </View>
+                    </View>
+                </View>
+                {!!meeting?.lead?.email && (
+                    <View style={styles.metaRow}>
+                        <View style={styles.metaIconWrap}><Icon name="mail-outline" size={16} color={COLORS.slate[500]} /></View>
+                        <View>
+                            <Text style={styles.metaLabel}>Email</Text>
+                            <Text style={[styles.metaValue, { color: COLORS.brand }]}>{meeting.lead.email}</Text>
+                        </View>
+                    </View>
+                )}
+                {!!meeting?.timezone && (
+                    <View style={styles.metaRow}>
+                        <View style={styles.metaIconWrap}><Icon name="globe-outline" size={16} color={COLORS.slate[500]} /></View>
+                        <View>
+                            <Text style={styles.metaLabel}>Time Zone</Text>
+                            <Text style={styles.metaValue}>{meeting.timezone}</Text>
+                        </View>
+                    </View>
+                )}
+            </View>
+        </View>
+    );
+
+    const renderQuestions = () => (
+        <View style={styles.tabContent}>
+            {meeting?.questionnaire && meeting.questionnaire.length > 0 ? (
+                meeting.questionnaire.map((item: any, i: number) => (
+                    <View key={i} style={styles.sectionCard}>
+                        <Text style={styles.questionText}>{item.question}</Text>
+                        <Text style={styles.answerText}>{item.answer || 'No answer provided'}</Text>
+                    </View>
+                ))
+            ) : (
+                <View style={styles.emptyState}>
+                    <Icon name="help-circle-outline" size={56} color={COLORS.muted} />
+                    <Text style={styles.emptyTitle}>No responses yet</Text>
+                    <Text style={styles.emptyText}>Questions answered by the invitee will appear here.</Text>
+                </View>
+            )}
+        </View>
+    );
+
+    const renderNotes = () => (
+        <View style={styles.tabContent}>
+            <EditableTextCard label="Meeting Notes" value={meeting?.notes} placeholder="Add meeting notes..." onSave={handleSaveNotes} readonly={isHistory} />
+            <View style={{ height: 16 }} />
+            <EditableTextCard label="Outcome" value={meeting?.outcome} placeholder="Add meeting outcome..." onSave={handleSaveOutcome} readonly={isHistory} />
+        </View>
+    );
 
     return (
         <SafeAreaView style={styles.container} edges={['top']}>
-            <ScreenHeader title="Event Details" showBack />
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-                {/* Header Information */}
-                <View style={styles.header}>
-                    <View style={styles.tagRow}>
-                        <View style={styles.categoryBadge}>
-                            <Text style={[styles.categoryText, { color: COLORS.textSecondary }]}>#{meeting?.id || '882'}</Text>
+            {/* Header */}
+            <View style={styles.header}>
+                <View style={styles.headerTopRow}>
+                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+                        <Icon name="chevron-back" size={22} color={COLORS.brand} />
+                    </TouchableOpacity>
+                </View>
+                <View style={styles.headerContentRow}>
+                    <View style={styles.headerLeft}>
+                        <View style={styles.titleRow}>
+                            <View style={[styles.statusDot, { backgroundColor: getStatusColor(meeting?.status) }]} />
+                            <Text style={styles.headerTitle} numberOfLines={2}>{meeting?.title || 'Meeting'}</Text>
                         </View>
-                        <View style={[styles.categoryBadge, meeting?.status === 'cancelled' && styles.categoryBadgeCancelled]}>
-                            <Text style={[styles.categoryText, meeting?.status === 'cancelled' && styles.categoryTextCancelled]}>
-                                {meeting?.status?.toUpperCase() || 'SCHEDULED'}
-                            </Text>
+                        <View style={styles.metaInfoRow}>
+                            <Icon name="calendar-outline" size={14} color={COLORS.slate[500]} />
+                            <Text style={styles.metaInfoText}>{formatFullDate(meeting?.start_time)}</Text>
                         </View>
-                    </View>
-                    
-                    <Text style={styles.title}>{meeting?.title || 'Enterprise Sales Strategy Review'}</Text>
-                    
-                    <View style={styles.timeRow}>
-                        <View style={styles.timeItem}>
-                            <MaterialIcons name="calendar-today" size={14} color={COLORS.muted} />
-                            <Text style={styles.timeItemText}>{formatDateMinimal(meeting?.start_time)}</Text>
+                        <View style={styles.metaInfoRow}>
+                            <Icon name="time-outline" size={14} color={COLORS.slate[500]} />
+                            <Text style={styles.metaInfoText}>{formatTimeRange(meeting?.start_time, meeting?.end_time)}</Text>
                         </View>
-                        <View style={styles.dotSeparator} />
-                        <View style={styles.timeItem}>
-                            <MaterialIcons name="access-time" size={14} color={COLORS.muted} />
-                            <Text style={styles.timeItemText}>{formatTimeRange(meeting?.start_time, meeting?.end_time)}</Text>
-                        </View>
-                    </View>
-
-                    <View style={styles.descriptionContainer}>
-                        <Text style={styles.descriptionText}>
-                            {meeting?.description || 'No additional description provided for this meeting.'}
-                        </Text>
-                    </View>
-
-                    <View style={styles.divider} />
-
-                    <View style={styles.actionRow}>
-                        {meeting?.meeting_link && (
-                            <TouchableOpacity 
-                                style={styles.joinBtn}
-                                onPress={() => Linking.openURL(meeting.meeting_link!)}
-                            >
-                                <MaterialIcons name="videocam" size={18} color={COLORS.white} />
-                                <Text style={styles.joinBtnText}>Join</Text>
-                            </TouchableOpacity>
+                        {!!meeting?.timezone && (
+                            <View style={styles.metaInfoRow}>
+                                <Icon name="globe-outline" size={14} color={COLORS.slate[500]} />
+                                <Text style={styles.metaInfoText}>{meeting.timezone}</Text>
+                            </View>
                         )}
-                        <TouchableOpacity 
-                            style={styles.iconActionBtn}
-                            onPress={() => handleCall(meeting?.lead?.phone)}
-                        >
-                            <MaterialIcons name="call" size={20} color={COLORS.slate[700]} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={styles.iconActionBtn}
-                            onPress={() => handleWhatsApp(meeting?.lead?.phone)}
-                        >
-                            <FontAwesome name="whatsapp" size={20} color="#16a34a" />
-                        </TouchableOpacity>
                     </View>
-
-                    {meeting?.status !== 'cancelled' && meeting?.status !== 'completed' && (
-                        <View style={styles.manageRow}>
-                            <TouchableOpacity
-                                style={styles.rescheduleBtn}
-                                onPress={() => setRescheduleVisible(true)}
-                                disabled={cancelling}
-                            >
-                                <MaterialIcons name="event-repeat" size={16} color={COLORS.primary} />
-                                <Text style={styles.rescheduleBtnText}>Reschedule</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.cancelBtn}
-                                onPress={handleCancelMeeting}
-                                disabled={cancelling}
-                            >
-                                <MaterialIcons name="event-busy" size={16} color={COLORS.danger} />
-                                <Text style={styles.cancelBtnText}>{cancelling ? 'Cancelling...' : 'Cancel Meeting'}</Text>
-                            </TouchableOpacity>
-                        </View>
-                    )}
+                    <Image source={calendarImage} style={styles.calendarImage} resizeMode="contain" />
                 </View>
+            </View>
 
-                {/* Lead Section */}
-                {meeting?.lead && (
-                    <View style={styles.section}>
-                        <Text style={styles.sectionLabel}>ATTENDEE</Text>
-                        <View style={styles.attendeeItem}>
-                            <View style={styles.attendeeInfo}>
-                                <Text style={styles.attendeeName}>{meeting.lead.name}</Text>
-                                <View style={styles.leadTags}>
-                                    <View style={[styles.miniBadge, { backgroundColor: getStageStyle(meeting.lead.stage || 'Lead').bg }]}>
-                                        <Text style={[styles.miniBadgeText, { color: getStageStyle(meeting.lead.stage || 'Lead').text }]}>
-                                            {(meeting.lead.stage || 'LEAD').toUpperCase()}
-                                        </Text>
-                                    </View>
-                                    <Text style={styles.attendeeRole}>{meeting.lead.phone}</Text>
-                                </View>
-                            </View>
-                            <TouchableOpacity
-                                style={styles.actionCircleBtn}
-                                onPress={() => setQuickActionVisible(true)}
-                            >
-                                <MaterialIcons name="more-vert" size={20} color={COLORS.muted} />
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                )}
+            {/* Body */}
+            <View style={styles.body}>
+            {/* Tabs */}
+            <View style={styles.tabContainer}>
+                {(['details', 'questions', 'notes'] as TabType[]).map((tab, idx) => (
+                    <TouchableOpacity 
+                        key={tab} 
+                        style={[styles.tab, activeTab === tab && styles.activeTab]} 
+                        onPress={() => {
+                            setActiveTab(tab);
+                            scrollViewRef.current?.scrollTo({ x: idx * screenWidth, animated: true });
+                        }}
+                    >
+                        <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
+                            {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                        </Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
 
-                {/* Host Section */}
-                <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>HOST</Text>
-                    <View style={styles.attendeeItem}>
-                        <View style={[styles.avatar, { backgroundColor: meeting?.assigned_to ? COLORS.primaryLight : COLORS.slate[100] }]}>
-                            {meeting?.assigned_to ? (
-                                <Text style={[styles.avatarText, { color: COLORS.primary }]}>
-                                    {meeting.assigned_to.name?.charAt(0)?.toUpperCase() || '?'}
-                                </Text>
-                            ) : (
-                                <MaterialIcons name="person-off" size={18} color={COLORS.slate[400]} />
-                            )}
-                        </View>
-                        <View style={styles.attendeeInfo}>
-                            <Text style={styles.attendeeName}>{meeting?.assigned_to?.name || 'Unassigned'}</Text>
-                            {meeting?.assigned_to?.email && (
-                                <Text style={styles.attendeeRole}>{meeting.assigned_to.email}</Text>
-                            )}
-                        </View>
-                        <TouchableOpacity
-                            style={styles.actionCircleBtn}
-                            onPress={() => setHostModalVisible(true)}
-                        >
-                            <MaterialIcons name="swap-horiz" size={20} color={COLORS.muted} />
-                        </TouchableOpacity>
-                    </View>
+            {/* Content */}
+            <ScrollView 
+                ref={scrollViewRef}
+                horizontal 
+                pagingEnabled 
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={(e) => {
+                    const page = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
+                    const tabs: TabType[] = ['details', 'questions', 'notes'];
+                    if (tabs[page] && tabs[page] !== activeTab) {
+                        setActiveTab(tabs[page]);
+                    }
+                }}
+            >
+                <View style={{ width: screenWidth }}>
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+                        {renderDetails()}
+                    </ScrollView>
                 </View>
-
-                {/* Questionnaire Section */}
-                {meeting?.questionnaire && meeting.questionnaire.length > 0 && (
-                    <View style={styles.section}>
-                        <Text style={styles.sectionLabel}>QUESTIONS & ANSWERS</Text>
-                        <View style={styles.qnaList}>
-                            {meeting.questionnaire.map((item, i) => (
-                                <View key={i} style={styles.qnaItem}>
-                                    <Text style={styles.questionText}>Q: {item.question}</Text>
-                                    <Text style={styles.answerText}>{item.answer}</Text>
-                                </View>
-                            ))}
-                        </View>
-                    </View>
-                )}
-
-                {/* Meeting Notes & Outcome */}
-                <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>MEETING NOTES</Text>
-                    <EditableTextCard
-                        label="Notes"
-                        value={meeting?.notes}
-                        placeholder="Add meeting notes..."
-                        onSave={handleSaveNotes}
-                    />
+                <View style={{ width: screenWidth }}>
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+                        {renderQuestions()}
+                    </ScrollView>
                 </View>
-
-                <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>OUTCOME</Text>
-                    <EditableTextCard
-                        label="Outcome"
-                        value={meeting?.outcome}
-                        placeholder="Add meeting outcome..."
-                        onSave={handleSaveOutcome}
-                    />
-                </View>
-
-                {/* Lead Notes Section */}
-                <View style={[styles.section, { marginBottom: 60 }]}>
-                    <View style={styles.sectionHeader}>
-                        <Text style={styles.sectionTitle}>Lead Notes</Text>
-                        <TouchableOpacity
-                            style={styles.newNoteBtn}
-                            onPress={() => setQuickActionVisible(true)}
-                        >
-                            <MaterialIcons name="add" size={16} color={COLORS.primary} />
-                            <Text style={styles.newNoteText}>New Note</Text>
-                        </TouchableOpacity>
-                    </View>
-
-                    <View style={styles.noteCard}>
-                        <View style={styles.noteLeftAccent} />
-                        <View style={styles.noteContent}>
-                            <View style={styles.noteHeader}>
-                                <View style={styles.noteIconBg}>
-                                    <MaterialIcons name="description" size={14} color={COLORS.primary} />
-                                </View>
-                                <Text style={styles.noteMeta}>QUICK RECAP</Text>
-                            </View>
-                            <Text style={styles.noteText}>
-                                {meeting?.lead?.notes || 'Tap "New Note" to add internal comments or meeting highlights to this lead.'}
-                            </Text>
-                        </View>
-                    </View>
+                <View style={{ width: screenWidth }}>
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+                        {renderNotes()}
+                    </ScrollView>
                 </View>
             </ScrollView>
 
-            {meeting?.lead && (
-                <QuickActionModal
-                    visible={quickActionVisible}
-                    onClose={() => setQuickActionVisible(false)}
-                    lead={meeting.lead as any} // Cast to any to handle type mismatch if any
-                    onUpdate={handleUpdateLead}
-                />
+            {/* Footer */}
+            {!isHistory && (
+                <View style={styles.footer}>
+                    <View style={styles.actionBar}>
+                        <TouchableOpacity style={styles.actionBtnBrand} onPress={() => setRescheduleVisible(true)}>
+                            <Icon name="calendar-outline" size={18} color={COLORS.white} />
+                            <Text style={styles.actionBtnBrandText}>Reschedule</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity style={styles.actionBtnOutline} onPress={() => setHostAssignVisible(true)}>
+                            <Icon name="person-add-outline" size={18} color={COLORS.brand} />
+                            <Text style={styles.actionBtnOutlineText}>Assign Host</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity style={styles.actionBtnDanger} onPress={handleCancelMeeting}>
+                            <Icon name="close-circle-outline" size={18} color={COLORS.danger} />
+                            <Text style={styles.actionBtnDangerText}>Cancel</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
             )}
+            </View>
 
-            <RescheduleModal
-                visible={rescheduleVisible}
-                onClose={() => setRescheduleVisible(false)}
-                onConfirm={handleReschedule}
+            {/* Modals */}
+            <MeetingActionSheet visible={actionSheetVisible} onClose={() => setActionSheetVisible(false)} title="Manage meeting" items={manageOptions} />
+            <RescheduleModal visible={rescheduleVisible} onClose={() => setRescheduleVisible(false)} onConfirm={handleReschedule} />
+            <HostAssignModal
+                visible={hostAssignVisible}
+                currentHostId={meeting?.user_id}
+                onClose={() => setHostAssignVisible(false)}
+                onSelect={handleAssignHost}
             />
-
             <AppModal
                 visible={cancelConfirmVisible}
                 type="confirm"
                 title="Cancel Meeting"
-                message="Are you sure you want to cancel this meeting? This cannot be undone."
-                confirmText="Cancel Meeting"
-                cancelText="Keep Meeting"
-                destructive
-                loading={cancelling}
+                message="Are you sure you want to cancel this meeting? This action cannot be undone."
+                confirmText={cancelling ? 'Cancelling...' : 'Yes, Cancel'}
+                cancelText="No, Keep It"
                 onConfirm={confirmCancelMeeting}
                 onDismiss={() => setCancelConfirmVisible(false)}
             />
-
-            <AppModal
-                visible={!!resultModal}
-                type={resultModal?.type || 'info'}
-                title={resultModal?.title || ''}
-                message={resultModal?.message}
-                onDismiss={() => setResultModal(null)}
-            />
-
-            <HostAssignModal
-                visible={hostModalVisible}
-                currentHostId={meeting?.user_id}
-                onClose={() => setHostModalVisible(false)}
-                onSelect={handleAssignHost}
-            />
+            {resultModal && (
+                <AppModal
+                    visible={true}
+                    type={resultModal.type}
+                    title={resultModal.title}
+                    message={resultModal.message}
+                    confirmText="OK"
+                    onConfirm={() => setResultModal(null)}
+                    onDismiss={() => setResultModal(null)}
+                />
+            )}
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: COLORS.white,
-    },
-    scrollContent: {
-        paddingBottom: 40,
-    },
-    header: {
-        padding: 24,
-        backgroundColor: COLORS.white,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
-    },
-    tagRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginBottom: 16,
-    },
-    categoryBadge: {
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 12,
-    },
-    categoryText: {
-        fontSize: 10,
-        fontWeight: '800',
-        color: COLORS.primary,
-        letterSpacing: 0.5,
-    },
-    categoryBadgeCancelled: {
-        backgroundColor: COLORS.dangerLight,
-        borderColor: COLORS.dangerLight,
-    },
-    categoryTextCancelled: {
-        color: COLORS.danger,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '700',
-        color: COLORS.slate[800],
-        lineHeight: 32,
-        marginBottom: 16,
-    },
-    timeRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        marginBottom: 20,
-    },
-    timeItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-    timeItemText: {
-        fontSize: 13,
-        color: COLORS.textSecondary,
-        fontWeight: '600',
-    },
-    dotSeparator: {
-        width: 3,
-        height: 3,
-        borderRadius: 1.5,
-        backgroundColor: '#CBD5E1',
-    },
-    descriptionContainer: {
-        paddingVertical: 12,
-        marginBottom: 20,
-    },
-    descriptionText: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
-        lineHeight: 22,
-    },
-    divider: {
-        height: 1,
-        backgroundColor: '#F1F5F9',
-        marginBottom: 20,
-    },
-    actionRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-    },
-    joinBtn: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: COLORS.primary,
-        height: 44,
-        borderRadius: 12,
-        gap: 8,
-    },
-    joinBtnText: {
-        color: COLORS.white,
-        fontSize: 14,
-        fontWeight: '700',
-    },
-    iconActionBtn: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        backgroundColor: COLORS.white,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    manageRow: {
-        flexDirection: 'row',
-        gap: 12,
-        marginTop: 12,
-    },
-    rescheduleBtn: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: 40,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: COLORS.primary,
-        gap: 6,
-    },
-    rescheduleBtnText: {
-        color: COLORS.primary,
-        fontSize: 13,
-        fontWeight: '700',
-    },
-    cancelBtn: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: 40,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: COLORS.danger,
-        gap: 6,
-    },
-    cancelBtnText: {
-        color: COLORS.danger,
-        fontSize: 13,
-        fontWeight: '700',
-    },
-    section: {
-        paddingHorizontal: 24,
-        paddingTop: 32,
-    },
-    sectionLabel: {
-        fontSize: 11,
-        fontWeight: '800',
-        color: COLORS.muted,
-        letterSpacing: 1.5,
-        marginBottom: 16,
-    },
-    attendeeItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: COLORS.white,
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
-    },
-    avatar: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    avatarText: {
-        color: COLORS.white,
-        fontSize: 16,
-        fontWeight: '800',
-    },
-    attendeeInfo: {
-        flex: 1,
-    },
-    attendeeName: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: COLORS.slate[800],
-        marginBottom: 2,
-    },
-    leadTags: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    miniBadge: {
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        borderRadius: 4,
-    },
-    miniBadgeText: {
-        fontSize: 9,
-        fontWeight: '800',
-    },
-    attendeeRole: {
-        fontSize: 12,
-        color: COLORS.muted,
-        fontWeight: '500',
-    },
-    actionCircleBtn: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    qnaList: {
-        gap: 12,
-    },
-    qnaItem: {
-        backgroundColor: COLORS.white,
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
-    },
-    questionText: {
-        fontSize: 13,
-        fontWeight: '700',
-        color: COLORS.slate[800],
-        marginBottom: 8,
-        lineHeight: 18,
-    },
-    answerText: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
-        lineHeight: 20,
-    },
-    sectionHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    sectionTitle: {
-        fontSize: 16,
-        fontWeight: '700',
-        color: COLORS.slate[800],
-    },
-    newNoteBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-    },
-    newNoteText: {
-        fontSize: 12,
-        fontWeight: '700',
-        color: COLORS.primary,
-    },
-    noteCard: {
-        flexDirection: 'row',
-        backgroundColor: COLORS.white,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
-        paddingVertical: 8,
-    },
-    noteLeftAccent: {
-        width: 4,
-        backgroundColor: COLORS.primary,
-    },
-    noteContent: {
-        flex: 1,
-        padding: 16,
-    },
-    noteHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginBottom: 8,
-    },
-    noteIconBg: {
-        width: 24,
-        height: 24,
-        borderRadius: 6,
-        backgroundColor: 'rgba(79, 70, 229, 0.05)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    noteMeta: {
-        fontSize: 10,
-        fontWeight: '800',
-        color: COLORS.muted,
-    },
-    noteText: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
-        lineHeight: 20,
-    },
+    container: { flex: 1, backgroundColor: COLORS.brandLight },
+    body: { flex: 1, backgroundColor: COLORS.white },
+
+    /* Header */
+    header: { backgroundColor: COLORS.brandLight, paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(232,76,58,0.12)' },
+    headerTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, marginBottom: 8 },
+    backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.brandOverlay, justifyContent: 'center', alignItems: 'center' },
+    menuBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.slate[100], justifyContent: 'center', alignItems: 'center' },
+    headerContentRow: { flexDirection: 'row', alignItems: 'flex-start' },
+    headerLeft: { flex: 1, paddingRight: 8 },
+    titleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 8 },
+    statusDot: { width: 12, height: 12, borderRadius: 6 },
+    headerTitle: { fontSize: 22, fontWeight: '800', color: COLORS.text, flex: 1, lineHeight: 28 },
+    metaInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+    metaInfoText: { fontSize: 13, color: COLORS.slate[600], fontWeight: '500' },
+    calendarImage: { width: 110, height: 110, marginTop: -8 },
+
+    /* Tabs */
+    tabContainer: { flexDirection: 'row', backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.slate[200] },
+    tab: { flex: 1, paddingVertical: 13, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+    activeTab: { borderBottomColor: COLORS.brand },
+    tabText: { fontSize: 14, fontWeight: '500', color: COLORS.slate[500] },
+    activeTabText: { color: COLORS.brand, fontWeight: '700' },
+
+    /* Scroll */
+    scrollContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 160 },
+    tabContent: { gap: 12 },
+
+    /* Cards */
+    sectionCard: { backgroundColor: COLORS.white, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: COLORS.border },
+    cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+    cardSectionTitle: { fontSize: 13, fontWeight: '800', color: COLORS.text, letterSpacing: 0.5 },
+    iconBadge: { width: 34, height: 34, borderRadius: 10, backgroundColor: COLORS.brandOverlay, justifyContent: 'center', alignItems: 'center' },
+
+    /* Details grid */
+    detailsGrid: { flexDirection: 'row', gap: 12 },
+    detailItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+    detailText: { flex: 1 },
+    detailLabel: { fontSize: 11, color: COLORS.muted, fontWeight: '500', marginBottom: 2 },
+    detailValue: { fontSize: 13, color: COLORS.text, fontWeight: '700' },
+
+    /* Host */
+    hostRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    hostAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.brandOverlay, alignItems: 'center', justifyContent: 'center' },
+    hostInitials: { fontSize: 14, fontWeight: '800', color: COLORS.brand },
+    hostName: { fontSize: 15, fontWeight: '600', color: COLORS.text },
+    hostBadge: { backgroundColor: COLORS.brandOverlay, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+    hostBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.brand },
+
+    /* Invitee */
+    inviteeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+    inviteeAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.brandOverlay, alignItems: 'center', justifyContent: 'center' },
+    inviteeInitials: { fontSize: 15, fontWeight: '800', color: COLORS.brand },
+    inviteeName: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
+    confirmedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#dcfce7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
+    confirmedText: { fontSize: 11, fontWeight: '700', color: '#16a34a' },
+    metaRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.border, marginTop: 4 },
+    metaIconWrap: { width: 30, height: 30, borderRadius: 8, backgroundColor: COLORS.slate[100], justifyContent: 'center', alignItems: 'center', marginTop: 2 },
+    metaLabel: { fontSize: 11, color: COLORS.muted, fontWeight: '500', marginBottom: 2 },
+    metaValue: { fontSize: 14, color: COLORS.text, fontWeight: '600' },
+
+    /* Q&A */
+    questionText: { fontSize: 13, fontWeight: '600', color: COLORS.muted, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.3 },
+    answerText: { fontSize: 15, color: COLORS.text, fontWeight: '500', lineHeight: 22 },
+
+    /* Empty */
+    emptyState: { alignItems: 'center', paddingVertical: 48 },
+    emptyTitle: { marginTop: 16, fontSize: 17, fontWeight: '700', color: COLORS.text },
+    emptyText: { marginTop: 6, fontSize: 14, color: COLORS.slate[400], textAlign: 'center', lineHeight: 20 },
+
+    /* Footer */
+    footer: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: COLORS.white, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24, borderTopWidth: 1, borderTopColor: COLORS.border },
+    actionBar: { flexDirection: 'row', gap: 10 },
+    actionBtnBrand: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.brand, paddingVertical: 13, borderRadius: 12 },
+    actionBtnBrandText: { fontSize: 13, fontWeight: '700', color: COLORS.white },
+    actionBtnOutline: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.brandOverlay, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: COLORS.brandLight },
+    actionBtnOutlineText: { fontSize: 13, fontWeight: '700', color: COLORS.brand },
+    actionBtnDanger: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFF1F0', paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: '#FFD6D3' },
+    actionBtnDangerText: { fontSize: 13, fontWeight: '700', color: COLORS.danger },
 });

@@ -30,10 +30,10 @@ interface AppModalProps {
 }
 
 const ICONS: Record<AppModalType, { name: string; color: string; bg: string }> = {
-    confirm: { name: 'help-outline', color: COLORS.primary, bg: `${COLORS.primary}15` },
+    confirm: { name: 'help-outline', color: COLORS.brand, bg: `${COLORS.brand}18` },
     success: { name: 'check-circle', color: COLORS.success, bg: `${COLORS.success}15` },
     error: { name: 'error-outline', color: COLORS.danger, bg: `${COLORS.danger}15` },
-    info: { name: 'info-outline', color: COLORS.primary, bg: `${COLORS.primary}15` },
+    info: { name: 'info-outline', color: COLORS.brand, bg: `${COLORS.brand}18` },
 };
 
 /**
@@ -87,9 +87,7 @@ export const AppModal = ({
                         </TouchableOpacity>
                     )}
 
-                    <View style={[styles.iconWrapper, { backgroundColor: icon.bg }]}>
-                        <MaterialIcons name={icon.name} size={32} color={icon.color} />
-                    </View>
+                    {/* Icon removed for cleaner look */}
 
                     <Text style={styles.title}>{title}</Text>
                     {!!message && <Text style={styles.message}>{message}</Text>}
@@ -112,9 +110,11 @@ export const AppModal = ({
                             </TouchableOpacity>
                         </View>
                     ) : (
-                        <TouchableOpacity style={styles.primaryBtn} onPress={onDismiss}>
-                            <Text style={styles.primaryText}>{confirmText || 'OK'}</Text>
-                        </TouchableOpacity>
+                        <View style={styles.row}>
+                            <TouchableOpacity style={styles.primaryBtn} onPress={onDismiss}>
+                                <Text style={styles.primaryText}>{confirmText || 'OK'}</Text>
+                            </TouchableOpacity>
+                        </View>
                     )}
                 </Animated.View>
             </TouchableOpacity>
@@ -134,13 +134,13 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.white,
         borderRadius: BORDER_RADIUS.xl,
         width: width * 0.85,
-        padding: SPACING.lg,
-        alignItems: 'center',
+        padding: 24,
+        alignItems: 'flex-start',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 12 },
-        shadowOpacity: 0.3,
+        shadowOpacity: 0.15,
         shadowRadius: 20,
-        elevation: 24,
+        elevation: 10,
         position: 'relative',
     },
     closeBtn: {
@@ -164,33 +164,31 @@ const styles = StyleSheet.create({
         marginBottom: SPACING.md,
     },
     title: {
-        fontSize: FONT_SIZES.lg,
+        fontSize: FONT_SIZES.xl,
         fontWeight: FONT_WEIGHTS.bold,
         color: COLORS.slate[900],
-        textAlign: 'center',
-        marginBottom: 4,
+        marginBottom: 8,
     },
     message: {
-        fontSize: FONT_SIZES.sm,
+        fontSize: FONT_SIZES.md,
         color: COLORS.slate[500],
-        textAlign: 'center',
-        marginBottom: SPACING.lg,
-        lineHeight: 20,
+        marginBottom: 24,
+        lineHeight: 22,
     },
     row: {
         flexDirection: 'row',
-        gap: SPACING.sm,
+        gap: 12,
         width: '100%',
-        marginTop: SPACING.sm,
+        justifyContent: 'flex-end',
     },
     primaryBtn: {
-        flex: 1,
-        height: 46,
+        paddingHorizontal: 20,
+        minWidth: 100,
+        height: 44,
         borderRadius: BORDER_RADIUS.md,
-        backgroundColor: COLORS.primary,
+        backgroundColor: COLORS.brand,
         alignItems: 'center',
         justifyContent: 'center',
-        marginTop: SPACING.sm,
     },
     dangerBtn: {
         backgroundColor: COLORS.danger,
@@ -201,8 +199,9 @@ const styles = StyleSheet.create({
         fontWeight: FONT_WEIGHTS.bold,
     },
     secondaryBtn: {
-        flex: 1,
-        height: 46,
+        paddingHorizontal: 20,
+        minWidth: 100,
+        height: 44,
         borderRadius: BORDER_RADIUS.md,
         backgroundColor: COLORS.slate[100],
         alignItems: 'center',

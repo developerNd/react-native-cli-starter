@@ -1,14 +1,19 @@
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import React, { useState, useEffect } from 'react';
+import { COLORS } from '../constants/theme';
 import {
     Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
     View,
+    Text,
+    StyleSheet,
+    TouchableOpacity,
+    Animated,
+    Dimensions,
+    Platform,
+    ScrollView,
 } from 'react-native';
-import { BORDER_RADIUS, COLORS, FONT_SIZES, FONT_WEIGHTS, SPACING } from '../constants/theme';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface FilterOption {
     id: string;
@@ -30,6 +35,11 @@ interface FilterModalProps {
 }
 
 export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetSection }: FilterModalProps) => {
+    const slideAnim = React.useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+    const backdropAnim = React.useRef(new Animated.Value(0)).current;
+
+    const [showStagePicker, setShowStagePicker] = useState(false);
+
     const [statusFilters, setStatusFilters] = useState<FilterOption[]>([
         { id: 'all', label: 'All', selected: true },
         { id: 'Hot', label: 'Hot', selected: false },
@@ -48,8 +58,6 @@ export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetS
     const [assignedFilters, setAssignedFilters] = useState<FilterOption[]>([
         { id: 'all', label: 'All Team', selected: true },
         { id: 'me', label: 'Me', selected: false },
-        { id: 'sarah', label: 'Sarah T.', selected: false },
-        { id: 'mike', label: 'Mike W.', selected: false },
     ]);
 
     const [stageFilters, setStageFilters] = useState<FilterOption[]>([
@@ -71,22 +79,47 @@ export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetS
     ]);
 
     useEffect(() => {
-        if (visible && initialFilters) {
-            // Helper to update filters based on initial values
-            const updateFilters = (
-                currentFilters: FilterOption[],
-                selectedIds: string[]
-            ) => {
-                return currentFilters.map(f => ({
-                    ...f,
-                    selected: selectedIds.includes(f.id)
-                }));
-            };
+        if (visible) {
+            if (initialFilters) {
+                const updateFilters = (currentFilters: FilterOption[], selectedIds: string[]) => {
+                    return currentFilters.map(f => ({
+                        ...f,
+                        selected: selectedIds.includes(f.id)
+                    }));
+                };
+                setStatusFilters(prev => updateFilters(prev, initialFilters.status));
+                setSourceFilters(prev => updateFilters(prev, initialFilters.source));
+                setAssignedFilters(prev => updateFilters(prev, initialFilters.assigned));
+                setStageFilters(prev => updateFilters(prev, initialFilters.stage));
+            }
 
-            setStatusFilters(prev => updateFilters(prev, initialFilters.status));
-            setSourceFilters(prev => updateFilters(prev, initialFilters.source));
-            setAssignedFilters(prev => updateFilters(prev, initialFilters.assigned));
-            setStageFilters(prev => updateFilters(prev, initialFilters.stage));
+            Animated.parallel([
+                Animated.spring(slideAnim, {
+                    toValue: 0,
+                    useNativeDriver: true,
+                    tension: 65,
+                    friction: 11,
+                }),
+                Animated.timing(backdropAnim, {
+                    toValue: 1,
+                    duration: 200,
+                    useNativeDriver: true,
+                }),
+            ]).start();
+            setShowStagePicker(false);
+        } else {
+            Animated.parallel([
+                Animated.timing(slideAnim, {
+                    toValue: SCREEN_HEIGHT,
+                    duration: 220,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(backdropAnim, {
+                    toValue: 0,
+                    duration: 200,
+                    useNativeDriver: true,
+                }),
+            ]).start();
         }
     }, [visible, initialFilters]);
 
@@ -100,24 +133,20 @@ export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetS
             selected: f.id === id ? !f.selected : (id === 'all' ? false : f.selected)
         }));
 
-        // If "All" is selected, deselect others
         if (id === 'all') {
             setFilters(newFilters.map(f => ({ ...f, selected: f.id === 'all' })));
         } else {
-            // If any other is selected, deselect "All"
             setFilters(newFilters.map(f => ({ ...f, selected: f.id === 'all' ? false : f.selected })));
         }
     };
 
     const handleReset = () => {
         if (targetSection) {
-            // Reset only specific section if focused
             if (targetSection === 'status') setStatusFilters(prev => prev.map(f => ({ ...f, selected: f.id === 'all' })));
             if (targetSection === 'source') setSourceFilters(prev => prev.map(f => ({ ...f, selected: f.id === 'all' })));
             if (targetSection === 'assigned') setAssignedFilters(prev => prev.map(f => ({ ...f, selected: f.id === 'all' })));
             if (targetSection === 'stage') setStageFilters(prev => prev.map(f => ({ ...f, selected: f.id === 'all' })));
         } else {
-            // Reset all
             setStatusFilters(prev => prev.map(f => ({ ...f, selected: f.id === 'all' })));
             setSourceFilters(prev => prev.map(f => ({ ...f, selected: f.id === 'all' })));
             setAssignedFilters(prev => prev.map(f => ({ ...f, selected: f.id === 'all' })));
@@ -135,27 +164,132 @@ export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetS
         onClose();
     };
 
-    const renderFilterSection = (
+    const renderPillsSection = (
         title: string,
         filters: FilterOption[],
         setFilters: React.Dispatch<React.SetStateAction<FilterOption[]>>
     ) => (
         <View style={styles.section}>
             <Text style={styles.sectionTitle}>{title}</Text>
-            <View style={styles.optionsGrid}>
+            <View style={styles.pillsWrap}>
                 {filters.map(filter => (
                     <TouchableOpacity
                         key={filter.id}
-                        style={[styles.option, filter.selected && styles.optionSelected]}
+                        style={[styles.pill, filter.selected && styles.pillActive]}
                         onPress={() => toggleFilter(filters, setFilters, filter.id)}
                         activeOpacity={0.7}
                     >
-                        <Text style={[styles.optionText, filter.selected && styles.optionTextSelected]}>
+                        <Text style={[styles.pillText, filter.selected && styles.pillTextActive]}>
                             {filter.label}
                         </Text>
-                        {filter.selected && (
-                            <MaterialIcons name="check" size={16} color={COLORS.white} />
-                        )}
+                    </TouchableOpacity>
+                ))}
+            </View>
+        </View>
+    );
+
+    const renderDropdownSection = (
+        title: string,
+        filters: FilterOption[],
+        setFilters: React.Dispatch<React.SetStateAction<FilterOption[]>>
+    ) => {
+        const selectedFilters = filters.filter(f => f.selected);
+        let displayText = 'Select stage';
+        if (selectedFilters.length === 1) {
+            displayText = selectedFilters[0].label;
+        } else if (selectedFilters.length > 1) {
+            if (selectedFilters.some(f => f.id === 'all')) {
+                displayText = 'All Stages';
+            } else {
+                displayText = `${selectedFilters.length} Selected`;
+            }
+        }
+
+        return (
+            <View style={styles.section}>
+                <Text style={styles.sectionTitle}>{title}</Text>
+                <TouchableOpacity
+                    style={styles.selectBtn}
+                    onPress={() => setShowStagePicker(v => !v)}
+                >
+                    <Text style={[styles.selectBtnText, selectedFilters.length === 0 && { color: '#9ca3af' }]}>
+                        {displayText}
+                    </Text>
+                    <MaterialIcons name={showStagePicker ? 'expand-less' : 'expand-more'} size={20} color="#757680" />
+                </TouchableOpacity>
+                {showStagePicker && (
+                    <View style={styles.pickerList}>
+                        {filters.map(filter => (
+                            <TouchableOpacity
+                                key={filter.id}
+                                style={[styles.pickerItem, filter.selected && styles.pickerItemActive]}
+                                onPress={() => toggleFilter(filters, setFilters, filter.id)}
+                            >
+                                <Text style={[styles.pickerItemText, filter.selected && styles.pickerItemTextActive]}>{filter.label}</Text>
+                                {filter.selected && <MaterialIcons name="check" size={14} color={COLORS.brand} />}
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                )}
+            </View>
+        );
+    };
+
+    const renderCheckboxCardsSection = (
+        title: string,
+        filters: FilterOption[],
+        setFilters: React.Dispatch<React.SetStateAction<FilterOption[]>>
+    ) => (
+        <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{title}</Text>
+            <View style={styles.grid}>
+                {filters.map(filter => (
+                    <TouchableOpacity
+                        key={filter.id}
+                        style={[styles.checkboxCard, filter.selected && styles.checkboxCardActive]}
+                        onPress={() => toggleFilter(filters, setFilters, filter.id)}
+                        activeOpacity={0.7}
+                    >
+                        <View style={[styles.checkboxOuter, filter.selected && styles.checkboxOuterActive]}>
+                            {filter.selected && <MaterialIcons name="check" size={14} color={COLORS.brand} />}
+                        </View>
+                        <Text style={styles.checkboxCardText}>{filter.label}</Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
+        </View>
+    );
+
+    const getInitials = (name: string) => {
+        if (name === 'All Team') return 'AT';
+        if (name === 'Me') return 'ME';
+        return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+    };
+
+    const renderAgentListSection = (
+        title: string,
+        filters: FilterOption[],
+        setFilters: React.Dispatch<React.SetStateAction<FilterOption[]>>
+    ) => (
+        <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{title}</Text>
+            <View style={styles.agentList}>
+                {filters.map(filter => (
+                    <TouchableOpacity
+                        key={filter.id}
+                        style={[styles.agentItem, filter.selected && styles.agentItemActive]}
+                        onPress={() => toggleFilter(filters, setFilters, filter.id)}
+                        activeOpacity={0.7}
+                    >
+                        <View style={styles.agentInfoRow}>
+                            <View style={styles.agentAvatar}>
+                                <Text style={styles.agentAvatarText}>{getInitials(filter.label)}</Text>
+                            </View>
+                            <Text style={styles.agentName}>{filter.label}</Text>
+                        </View>
+                        <View style={[styles.radioOuter, filter.selected && styles.radioOuterActive]}>
+                            {filter.selected && <View style={styles.radioInner} />}
+                        </View>
                     </TouchableOpacity>
                 ))}
             </View>
@@ -165,156 +299,342 @@ export const FilterModal = ({ visible, onClose, onApply, initialFilters, targetS
     return (
         <Modal
             visible={visible}
-            animationType="slide"
-            transparent={true}
+            transparent
+            animationType="none"
             onRequestClose={onClose}
+            statusBarTranslucent
         >
-            <View style={styles.modalOverlay}>
-                <View style={styles.modalContent}>
-                    {/* Header */}
-                    <View style={styles.header}>
+            {/* Backdrop */}
+            <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]}>
+                <TouchableOpacity style={{ flex: 1 }} onPress={onClose} activeOpacity={1} />
+            </Animated.View>
+
+            {/* Bottom Sheet */}
+            <Animated.View style={[styles.sheet, { transform: [{ translateY: slideAnim }] }]}>
+                {/* Header (Sticky) */}
+                <View style={styles.headerContainer}>
+                    <View style={styles.dragHandle} />
+                    <View style={styles.headerRow}>
                         <Text style={styles.headerTitle}>
                             {targetSection ? `Filter ${targetSection.charAt(0).toUpperCase() + targetSection.slice(1)}` : 'Filter Leads'}
                         </Text>
-                        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-                            <MaterialIcons name="close" size={24} color={COLORS.text} />
-                        </TouchableOpacity>
-                    </View>
-
-                    {/* Filter Options */}
-                    <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-                        {(!targetSection || targetSection === 'status') && renderFilterSection('Status', statusFilters, setStatusFilters)}
-                        {(!targetSection || targetSection === 'source') && renderFilterSection('Source', sourceFilters, setSourceFilters)}
-                        {(!targetSection || targetSection === 'assigned') && renderFilterSection('Assigned To', assignedFilters, setAssignedFilters)}
-                        {(!targetSection || targetSection === 'stage') && renderFilterSection('Stage', stageFilters, setStageFilters)}
-                    </ScrollView>
-
-                    {/* Footer Actions */}
-                    <View style={styles.footer}>
-                        <TouchableOpacity style={styles.resetButton} onPress={handleReset}>
-                            <Text style={styles.resetText}>Reset All</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.applyButton} onPress={handleApply}>
-                            <Text style={styles.applyText}>Apply Filters</Text>
+                        <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+                            <MaterialIcons name="close" size={20} color="#44464f" />
                         </TouchableOpacity>
                     </View>
                 </View>
-            </View>
+
+                {/* Scrollable Content */}
+                <ScrollView 
+                    style={styles.scrollView}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                >
+                    {(!targetSection || targetSection === 'stage') && renderDropdownSection('Lead Stage', stageFilters, setStageFilters)}
+                    {(!targetSection || targetSection === 'status') && renderPillsSection('Temperature', statusFilters, setStatusFilters)}
+                    {(!targetSection || targetSection === 'source') && renderCheckboxCardsSection('Source', sourceFilters, setSourceFilters)}
+                    {(!targetSection || targetSection === 'assigned') && renderAgentListSection('Assigned Agent', assignedFilters, setAssignedFilters)}
+                </ScrollView>
+
+                {/* Sticky Footer */}
+                <View style={styles.footer}>
+                    <TouchableOpacity style={styles.clearBtn} onPress={handleReset} activeOpacity={0.7}>
+                        <Text style={styles.clearBtnText}>Clear All</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.applyBtn} onPress={handleApply} activeOpacity={0.85}>
+                        <Text style={styles.applyBtnText}>Apply Filters</Text>
+                    </TouchableOpacity>
+                </View>
+            </Animated.View>
         </Modal>
     );
 };
 
 const styles = StyleSheet.create({
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        justifyContent: 'flex-end',
+    backdrop: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(0, 0, 0, 0.4)',
     },
-    modalContent: {
-        backgroundColor: COLORS.white,
-        borderTopLeftRadius: BORDER_RADIUS.xxl,
-        borderTopRightRadius: BORDER_RADIUS.xxl,
-        maxHeight: '80%',
+    sheet: {
+        position: 'absolute',
+        bottom: 0, left: 0, right: 0,
+        backgroundColor: '#ffffff', // surface-container-lowest
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        maxHeight: '90%',
+        elevation: 20,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 10,
+        flexDirection: 'column',
     },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
+    headerContainer: {
         alignItems: 'center',
-        padding: SPACING.xl,
+        paddingTop: 8,
+        paddingBottom: 16,
+        paddingHorizontal: 20,
         borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
+        borderBottomColor: '#e3e2e6', // surface-variant
+    },
+    dragHandle: {
+        width: 48,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: '#c5c6d0', // outline-variant
+        marginBottom: 16,
+    },
+    headerRow: {
+        width: '100%',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
     },
     headerTitle: {
-        fontSize: FONT_SIZES.xl,
-        fontWeight: FONT_WEIGHTS.extrabold,
-        color: COLORS.text,
+        fontSize: 20,
+        fontWeight: '600',
+        color: '#1b1b1f', // on-surface
     },
-    closeButton: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: COLORS.background,
-        justifyContent: 'center',
+    closeBtn: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
         alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'transparent',
     },
     scrollView: {
-        padding: SPACING.xl,
+        flexGrow: 0,
     },
-    section: {
-        marginBottom: SPACING.xxl,
+    scrollContent: {
+        paddingHorizontal: 20,
+        paddingTop: 24,
+        paddingBottom: Platform.OS === 'android' ? 120 : 40,
+        gap: 24,
     },
+    section: {},
     sectionTitle: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.text,
-        marginBottom: SPACING.md,
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#44464f', // on-surface-variant
+        marginBottom: 8,
     },
-    optionsGrid: {
+    
+    // --- Segmented Pills (Lead Stage / Status) ---
+    pillsWrap: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        gap: SPACING.sm,
+        gap: 8,
     },
-    option: {
+    pill: {
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 100,
+        backgroundColor: '#efedf2', // surface-container
+        borderWidth: 1,
+        borderColor: 'transparent',
+    },
+    pillActive: {
+        backgroundColor: COLORS.brand, // primary
+    },
+    pillText: {
+        fontSize: 12,
+        fontWeight: '500',
+        color: '#1b1b1f', // on-surface
+    },
+    pillTextActive: {
+        color: '#ffffff', // on-primary
+    },
+
+    // --- Dropdown Picker ---
+    selectBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: SPACING.lg,
-        paddingVertical: SPACING.md,
-        borderRadius: BORDER_RADIUS.xl,
-        backgroundColor: COLORS.background,
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        paddingVertical: 14,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: '#c5c6d0', // outline-variant
+        backgroundColor: '#ffffff',
+    },
+    selectBtnText: {
+        fontSize: 14,
+        color: '#1b1b1f',
+    },
+    pickerList: {
+        marginTop: 8,
+        borderRadius: 12,
+        backgroundColor: '#ffffff',
+        borderWidth: 1,
+        borderColor: '#e3e2e6', // surface-variant
+        overflow: 'hidden',
+    },
+    pickerItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f2f0f5', // inverse-on-surface
+    },
+    pickerItemActive: {
+        backgroundColor: COLORS.brandOverlay,
+    },
+    pickerItemText: {
+        fontSize: 14,
+        color: '#1b1b1f',
+    },
+    pickerItemTextActive: {
+        color: COLORS.brand,
+        fontWeight: '600',
+    },
+
+    // --- Checkbox Cards (Source) ---
+    grid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        marginHorizontal: -4,
+    },
+    checkboxOuter: {
+        width: 20,
+        height: 20,
+        borderRadius: 4,
+        borderWidth: 1.5,
+        borderColor: '#757680', // outline
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 12,
+    },
+    checkboxOuterActive: {
+        borderColor: COLORS.brand, // secondary
+        backgroundColor: COLORS.brandOverlay,
+    },
+    checkboxCardText: {
+        fontSize: 14,
+        color: '#1b1b1f',
+    },
+
+    // A small wrapper component to make grid cards look right
+    // Overriding above checkboxCard style for a better card look
+    checkboxCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: '#c5c6d0', // outline-variant
+        backgroundColor: '#ffffff', // surface-container-lowest
+        flexBasis: '48%',
+        margin: '1%',
+    },
+    checkboxCardActive: {
+        borderColor: COLORS.brand,
+        backgroundColor: COLORS.brandOverlay,
+    },
+
+    // --- Agent List (Assigned) ---
+    agentList: {
+        gap: 8,
+        marginTop: 4,
+    },
+    agentItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: 12,
+        borderRadius: 12,
+        backgroundColor: 'transparent',
+    },
+    agentItemActive: {
+        backgroundColor: COLORS.brandOverlay, // secondary/5
+    },
+    agentInfoRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    agentAvatar: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: COLORS.brand, // primary-container
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    agentAvatarText: {
+        fontSize: 12,
+        fontWeight: '500',
+        color: '#ffffff', // on-primary-container
+    },
+    agentName: {
+        fontSize: 14,
+        color: '#1b1b1f', // on-surface
+    },
+    radioOuter: {
+        width: 20,
+        height: 20,
+        borderRadius: 10,
         borderWidth: 2,
-        borderColor: 'transparent',
-        gap: SPACING.xs,
+        borderColor: '#757680', // outline
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    optionSelected: {
-        backgroundColor: COLORS.primary,
-        borderColor: COLORS.primary,
+    radioOuterActive: {
+        borderColor: COLORS.brand, // secondary
     },
-    optionText: {
-        fontSize: FONT_SIZES.sm,
-        fontWeight: FONT_WEIGHTS.semibold,
-        color: COLORS.textSecondary,
+    radioInner: {
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: COLORS.brand, // secondary
     },
-    optionTextSelected: {
-        color: COLORS.white,
-        fontWeight: FONT_WEIGHTS.bold,
-    },
+
+    // --- Sticky Footer ---
     footer: {
         flexDirection: 'row',
-        padding: SPACING.xl,
-        gap: SPACING.md,
+        paddingHorizontal: 20,
+        paddingTop: 16,
+        paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+        backgroundColor: '#ffffff', // surface-container-lowest
         borderTopWidth: 1,
-        borderTopColor: COLORS.border,
+        borderTopColor: '#e3e2e6', // surface-variant
+        gap: 16,
     },
-    resetButton: {
+    clearBtn: {
         flex: 1,
-        height: 52,
-        borderRadius: BORDER_RADIUS.xl,
-        backgroundColor: COLORS.background,
-        justifyContent: 'center',
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderRadius: 100,
+        borderWidth: 1,
+        borderColor: '#c5c6d0', // outline-variant
         alignItems: 'center',
-        borderWidth: 2,
-        borderColor: COLORS.border,
-    },
-    resetText: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.text,
-    },
-    applyButton: {
-        flex: 2,
-        height: 52,
-        borderRadius: BORDER_RADIUS.xl,
-        backgroundColor: COLORS.primary,
         justifyContent: 'center',
-        alignItems: 'center',
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
+        backgroundColor: 'transparent',
     },
-    applyText: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.extrabold,
-        color: COLORS.white,
+    clearBtnText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1b1b1f',
+    },
+    applyBtn: {
+        flex: 1,
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderRadius: 100,
+        backgroundColor: COLORS.brand, // secondary
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+        elevation: 2,
+    },
+    applyBtnText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#ffffff', // on-secondary
     },
 });

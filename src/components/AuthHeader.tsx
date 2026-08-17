@@ -39,20 +39,20 @@ const styles = StyleSheet.create({
     brandName: {
         fontSize: 28,
         fontWeight: '800',
-        color: COLORS.primary,
+        color: '#2850ce',
         letterSpacing: -0.5,
     },
     title: {
         fontSize: 32,
         fontWeight: '700',
-        color: COLORS.text,
+        color: '#191c1e',
         marginBottom: 8,
         letterSpacing: -0.5,
         textAlign: 'center',
     },
     subtitle: {
         fontSize: 15,
-        color: COLORS.textSecondary,
+        color: '#44464f',
         textAlign: 'center',
         lineHeight: 22,
     },

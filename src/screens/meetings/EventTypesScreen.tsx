@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, ActivityIndicator, Clipboard, Linking } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, ActivityIndicator, Clipboard, Linking, Share } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import LinearGradient from 'react-native-linear-gradient';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { COLORS, SPACING, FONT_SIZES, FONT_WEIGHTS } from '../../constants/theme';
@@ -61,6 +62,19 @@ export default function EventTypesScreen(props: any) {
         Linking.openURL(getEventTypeBookingUrl(item, user?.name));
     };
 
+    const handleShare = async (item: EventType) => {
+        try {
+            const url = getEventTypeBookingUrl(item, user?.name);
+            await Share.share({
+                message: `Book a meeting with me: ${url}`,
+                url: url,
+                title: `Book: ${item.title}`,
+            });
+        } catch (error) {
+            console.error('Error sharing link:', error);
+        }
+    };
+
     const confirmDelete = async () => {
         if (!deleteTarget) return;
         try {
@@ -77,39 +91,60 @@ export default function EventTypesScreen(props: any) {
     };
 
     const renderItem = ({ item }: { item: EventType }) => (
-        <TouchableOpacity style={styles.card} onPress={() => setActiveSheetItem(item)} activeOpacity={0.7}>
-            <View style={[styles.accentBar, { backgroundColor: item.active ? (item.color || COLORS.primary) : COLORS.slate[300] }]} />
-            <View style={styles.cardBody}>
+        <View style={styles.card}>
+            <View style={[styles.accentBar, { backgroundColor: item.active ? COLORS.brand : COLORS.slate[300] }]} />
+            <View style={styles.cardContent}>
                 <View style={styles.titleRow}>
                     <Text style={[styles.cardTitle, !item.active && styles.cardTitleOff]} numberOfLines={1}>{item.title}</Text>
-                    {!item.active && (
-                        <View style={styles.offBadge}>
-                            <Text style={styles.offBadgeText}>OFF</Text>
-                        </View>
-                    )}
+                    <View style={styles.statusBadge}>
+                        <View style={[styles.statusDot, { backgroundColor: item.active ? '#22c55e' : COLORS.slate[400] }]} />
+                        <Text style={styles.statusText}>{item.active ? 'Active' : 'Inactive'}</Text>
+                    </View>
                 </View>
-                <Text style={styles.cardSubtitle}>{formatEventTypeSubtitle(item)}</Text>
-                <Text style={styles.cardAvailability}>{formatAvailabilitySummary(item.scheduling)}</Text>
+                
+                <View style={styles.infoRow}>
+                    <MaterialIcons name="person" size={16} color={COLORS.slate[500]} />
+                    <Text style={styles.cardSubtitle}>{formatEventTypeSubtitle(item)}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                    <MaterialIcons name="schedule" size={16} color={COLORS.slate[500]} />
+                    <Text style={styles.cardAvailability}>{formatAvailabilitySummary(item.scheduling)}</Text>
+                </View>
+
+                <View style={styles.actionRow}>
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => handleCopyLink(item)}>
+                        <MaterialIcons name="content-copy" size={16} color={COLORS.brand} />
+                        <Text style={styles.actionBtnText} numberOfLines={1}>Copy</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => handleShare(item)}>
+                        <MaterialIcons name="share" size={16} color={COLORS.brand} />
+                        <Text style={styles.actionBtnText} numberOfLines={1}>Share</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.iconBtn} onPress={() => setActiveSheetItem(item)}>
+                        <MaterialIcons name="more-horiz" size={18} color={COLORS.brand} />
+                    </TouchableOpacity>
+                </View>
             </View>
-        </TouchableOpacity>
+        </View>
     );
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
+        <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
             <ScreenHeader
-                title="Events"
+                title="Booking Links"
                 showBack
+                transparent
                 rightElement={
-                    <TouchableOpacity style={styles.addBtn} onPress={() => navigation.navigate('EventTypeEditor', {})}>
-                        <MaterialIcons name="add" size={20} color={COLORS.primary} />
-                        <Text style={styles.addBtnText}>Add</Text>
+                    <TouchableOpacity style={styles.addIconBtn} onPress={() => navigation.navigate('EventTypeEditor', {})}>
+                        <MaterialIcons name="add" size={24} color={COLORS.brand} />
                     </TouchableOpacity>
                 }
             />
 
             {loading ? (
                 <View style={styles.loader}>
-                    <ActivityIndicator size="large" color={COLORS.primary} />
+                    <ActivityIndicator size="large" color={COLORS.brand} />
                 </View>
             ) : (
                 <FlatList
@@ -117,6 +152,11 @@ export default function EventTypesScreen(props: any) {
                     keyExtractor={item => item.id.toString()}
                     renderItem={renderItem}
                     contentContainerStyle={styles.list}
+                    ListHeaderComponent={
+                        <View style={styles.headerSubtitleContainer}>
+                            <Text style={styles.headerSubtitle}>Create and manage links that let leads schedule meetings.</Text>
+                        </View>
+                    }
                     ListEmptyComponent={
                         <View style={styles.empty}>
                             <MaterialIcons name="event-note" size={40} color={COLORS.slate[300]} />
@@ -132,8 +172,10 @@ export default function EventTypesScreen(props: any) {
                 eventType={activeSheetItem}
                 onClose={() => setActiveSheetItem(null)}
                 onCopyLink={() => activeSheetItem && handleCopyLink(activeSheetItem)}
+                onShare={() => activeSheetItem && handleShare(activeSheetItem)}
                 onViewBookingPage={() => activeSheetItem && handleViewBookingPage(activeSheetItem)}
                 onEdit={() => activeSheetItem && navigation.navigate('EventTypeEditor', { eventType: activeSheetItem })}
+
                 onToggleActive={() => activeSheetItem && handleToggleActive(activeSheetItem)}
                 onDelete={() => setDeleteTarget(activeSheetItem)}
             />
@@ -161,23 +203,27 @@ export default function EventTypesScreen(props: any) {
 
             <Toast visible={toastVisible} message="Link copied to clipboard" onHide={() => setToastVisible(false)} />
         </SafeAreaView>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.white,
     },
-    addBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 2,
+    addIconBtn: {
+        padding: 8,
+        borderRadius: 20,
+        backgroundColor: COLORS.brandOverlay,
     },
-    addBtnText: {
-        fontSize: FONT_SIZES.md,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.primary,
+    headerSubtitleContainer: {
+        paddingHorizontal: SPACING.lg,
+        paddingTop: SPACING.lg,
+        paddingBottom: SPACING.sm,
+    },
+    headerSubtitle: {
+        fontSize: 14,
+        color: '#44464f',
     },
     loader: {
         flex: 1,
@@ -190,52 +236,106 @@ const styles = StyleSheet.create({
     card: {
         flexDirection: 'row',
         backgroundColor: COLORS.white,
-        borderRadius: 8,
+        borderRadius: 12,
         marginBottom: SPACING.md,
         borderWidth: 1,
-        borderColor: COLORS.slate[200],
+        borderColor: '#e1e2e4', // outline-variant
+        shadowOpacity: 0,
+        elevation: 0,
         overflow: 'hidden',
     },
     accentBar: {
         width: 4,
     },
-    cardBody: {
+    cardContent: {
         flex: 1,
-        padding: SPACING.md,
+        padding: 16,
+        paddingLeft: 24, // extra padding on left near accent bar
     },
     titleRow: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: SPACING.xs,
-        marginBottom: 6,
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        marginBottom: 8,
     },
     cardTitle: {
-        fontSize: FONT_SIZES.lg,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.slate[900],
+        fontSize: 18,
+        fontWeight: '600',
+        color: '#191c1e', // on-surface
+        flex: 1,
+        marginRight: 8,
     },
     cardTitleOff: {
         color: COLORS.slate[400],
     },
-    offBadge: {
-        backgroundColor: COLORS.slate[100],
-        borderRadius: 4,
-        paddingHorizontal: 6,
+    statusBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
         paddingVertical: 2,
+        borderRadius: 12,
+        backgroundColor: '#f2f4f6', // surface-container-low
+        borderWidth: 1,
+        borderColor: '#e1e2e4', // outline-variant
+        gap: 4,
     },
-    offBadgeText: {
-        fontSize: 10,
-        fontWeight: FONT_WEIGHTS.bold,
-        color: COLORS.slate[500],
+    statusDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+    },
+    statusText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: COLORS.brand,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+    },
+    infoRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginBottom: 6,
     },
     cardSubtitle: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.slate[600],
-        marginBottom: 4,
+        fontSize: 12,
+        color: '#44464f',
     },
     cardAvailability: {
-        fontSize: FONT_SIZES.sm,
-        color: COLORS.slate[500],
+        fontSize: 12,
+        color: '#44464f',
+    },
+    actionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8, // reduced from 12
+        paddingTop: 12,
+        marginTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: '#e7e8ea', // surface-container-high
+    },
+    actionBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4, // reduced from 8
+        paddingVertical: 8,
+        paddingHorizontal: 8, // reduced from 12
+        backgroundColor: COLORS.brandOverlay, // surface-container
+        borderRadius: 8,
+    },
+    actionBtnText: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: COLORS.brand, // primary
+    },
+    iconBtn: {
+        padding: 8,
+        backgroundColor: COLORS.brandOverlay,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     empty: {
         alignItems: 'center',

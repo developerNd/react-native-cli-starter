@@ -18,7 +18,7 @@ interface SubscriptionGuardProps {
 }
 
 export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
-    const { user, refreshUser } = useAuth();
+    const { user, refreshUser, logout } = useAuth();
     const [isRefreshing, setIsRefreshing] = useState(false);
 
     if (!user) return <>{children}</>;
@@ -133,6 +133,14 @@ export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
                             <Text style={styles.secondaryBtnText}>Email Support</Text>
                         </TouchableOpacity>
                     </View>
+
+                    <TouchableOpacity 
+                        style={[styles.secondaryBtn, { marginTop: SPACING.md, width: '100%', flex: 0 }]}
+                        onPress={() => logout()}
+                    >
+                        <MaterialIcons name="logout" size={18} color={COLORS.danger} />
+                        <Text style={[styles.secondaryBtnText, { color: COLORS.danger }]}>Logout</Text>
+                    </TouchableOpacity>
                 </View>
 
                 <Text style={styles.footerText}>
