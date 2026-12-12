@@ -105,7 +105,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="1.0.10"
+            android:text="@string/app_version_name"
             android:textColor="#737B87"
             android:textSize="13sp"
             android:letterSpacing="0.1" />

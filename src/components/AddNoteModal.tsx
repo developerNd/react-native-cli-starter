@@ -18,15 +18,17 @@ interface AddNoteModalProps {
     visible: boolean;
     onClose: () => void;
     onSave: (noteText: string) => void;
+    initialNote?: string;
 }
 
-export const AddNoteModal = ({ visible, onClose, onSave }: AddNoteModalProps) => {
+export const AddNoteModal = ({ visible, onClose, onSave, initialNote = '' }: AddNoteModalProps) => {
     const slideAnim = React.useRef(new Animated.Value(SCREEN_HEIGHT)).current;
     const backdropAnim = React.useRef(new Animated.Value(0)).current;
     const [note, setNote] = useState('');
 
     useEffect(() => {
         if (visible) {
+            setNote(initialNote);
             Animated.parallel([
                 Animated.spring(slideAnim, {
                     toValue: 0,

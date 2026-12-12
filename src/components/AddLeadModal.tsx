@@ -82,6 +82,14 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
     }, [visible]);
 
     const handleSubmit = () => {
+        if (!name.trim()) {
+            alert('Full Name is required');
+            return;
+        }
+        if (!phone.trim()) {
+            alert('Phone Number is required');
+            return;
+        }
         onSubmit({
             name, email, phone, company, city, profession, source, stage, status, notes,
         } as any);
@@ -155,9 +163,9 @@ export const AddLeadModal = ({ visible, onClose, onSubmit }: AddLeadModalProps) 
                     keyboardShouldPersistTaps="handled"
                 >
                     <View style={styles.formContainer}>
-                        {renderInput('Full Name', name, setName, 'John Doe', 'person')}
+                        {renderInput('Full Name *', name, setName, 'John Doe', 'person')}
                         {renderInput('Email Address', email, setEmail, 'john@company.com', 'email', 'email-address')}
-                        {renderInput('Phone Number', phone, setPhone, '+1 234 567 8900', 'phone', 'phone-pad')}
+                        {renderInput('Phone Number *', phone, setPhone, '+1 234 567 8900', 'phone', 'phone-pad')}
                         {renderInput('Company', company, setCompany, 'Acme Corp', 'business')}
                         {renderInput('City', city, setCity, 'Mumbai, Delhi, etc.', 'location-city')}
                         {renderInput('Profession/Title', profession, setProfession, 'Software Engineer, Sales Specialist, etc.', 'work')}

@@ -32,6 +32,8 @@ import EventTypeWizardScreen from '../screens/meetings/EventTypeWizardScreen';
 import ProfileScreen from '../screens/settings/ProfileScreen';
 import ChatDetailsScreen from '../screens/chat/ChatDetailsScreen';
 import NotificationSettingsScreen from '../screens/settings/NotificationSettingsScreen';
+import PlansScreen from '../screens/settings/PlansScreen';
+import BillingUsageScreen from '../screens/settings/BillingUsageScreen';
 import ComingSoonScreen from '../screens/common/ComingSoonScreen';
 
 const Stack = createNativeStackNavigator();
@@ -48,15 +50,17 @@ export default function AppNavigator() {
                     const response = await api.get('/notifications');
                     const notifications = response.data.data || [];
                     const modalPromos = notifications.filter((n: any) => n.type === 'platform_modal' && !n.is_read);
-                    
+
                     if (modalPromos.length > 0) {
                         const promo = modalPromos[0];
                         // Emit the promotion event to show the modal
                         const { authEvents } = require('../lib/authEvents');
                         authEvents.emitPromotion(promo);
                     }
-                } catch (e) {
-                    console.error('[AppNavigator] Failed to fetch promotions:', e);
+                } catch (e: any) {
+                    if (e.response?.status !== 402) {
+                        console.error('[AppNavigator] Failed to fetch promotions:', e);
+                    }
                 }
             };
             fetchPromotions();
@@ -193,6 +197,20 @@ export default function AppNavigator() {
                                 {(props) => (
                                     <SubscriptionGuard>
                                         <NotificationSettingsScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="Plans">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <PlansScreen {...props} />
+                                    </SubscriptionGuard>
+                                )}
+                            </Stack.Screen>
+                            <Stack.Screen name="BillingUsage">
+                                {(props) => (
+                                    <SubscriptionGuard>
+                                        <BillingUsageScreen {...props} />
                                     </SubscriptionGuard>
                                 )}
                             </Stack.Screen>

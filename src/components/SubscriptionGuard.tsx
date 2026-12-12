@@ -9,6 +9,7 @@ import {
     StatusBar,
     ActivityIndicator,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useAuth } from '../contexts/AuthContext';
 import { COLORS, BORDER_RADIUS, SPACING, FONT_WEIGHTS } from '../constants/theme';
@@ -44,14 +45,15 @@ export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
 
     if (isExpired || isSuspended) {
         return (
-            <SafeAreaView style={styles.container}>
-                <StatusBar barStyle="dark-content" />
+            <LinearGradient colors={[COLORS.brandLight, '#ffffff']} style={styles.container}>
+                <SafeAreaView style={styles.safeArea}>
+                <StatusBar translucent={true} backgroundColor="transparent" barStyle="dark-content" />
                 <View style={styles.content}>
-                    <View style={[styles.iconCircle, { backgroundColor: isSuspended ? '#FEF2F2' : '#FFFBEB' }]}>
+                    <View style={[styles.iconCircle, { backgroundColor: isSuspended ? '#FEF2F2' : COLORS.brandLight }]}>
                         <MaterialIcons
-                            name={isSuspended ? "block" : "event-busy"}
+                            name={isSuspended ? "block" : "lock-outline"}
                             size={48}
-                            color={isSuspended ? COLORS.danger : COLORS.warning}
+                            color={isSuspended ? COLORS.danger : COLORS.brand}
                         />
                     </View>
 
@@ -71,7 +73,7 @@ export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
                                 <MaterialIcons name="business" size={16} color={COLORS.slate[400]} />
                                 <Text style={styles.statusLabelText}>Company</Text>
                             </View>
-                            <Text style={styles.statusValueText} numberOfLines={1}>
+                            <Text style={styles.statusValueText} numberOfLines={1} ellipsizeMode="tail">
                                 {user.company?.name || 'Your Organization'}
                             </Text>
                         </View>
@@ -84,7 +86,7 @@ export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
                                     <MaterialIcons name="history" size={16} color={COLORS.slate[400]} />
                                     <Text style={styles.statusLabelText}>Expired On</Text>
                                 </View>
-                                <Text style={styles.statusValueText}>{expiresAt.toLocaleDateString()}</Text>
+                                <Text style={styles.statusValueText}>{expiresAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</Text>
                             </View>
                         )}
                         
@@ -101,20 +103,27 @@ export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
                         )}
                     </View>
 
-                    <TouchableOpacity
-                        style={[styles.primaryBtn, isRefreshing && { opacity: 0.8 }]}
-                        onPress={handleRefresh}
-                        disabled={isRefreshing}
-                    >
-                        {isRefreshing ? (
-                            <ActivityIndicator size="small" color={COLORS.white} />
-                        ) : (
-                            <>
-                                <MaterialIcons name="refresh" size={20} color={COLORS.white} />
-                                <Text style={styles.primaryBtnText}>Check Status after Renewal</Text>
-                            </>
-                        )}
-                    </TouchableOpacity>
+                    <View style={styles.primaryActionsRow}>
+                        <TouchableOpacity
+                            style={[styles.primaryBtn, { flex: 1, marginBottom: 0 }]}
+                            onPress={() => Linking.openURL('https://app.leadbajaar.com/settings?tab=billing')}
+                        >
+                            <MaterialIcons name="payment" size={20} color={COLORS.white} />
+                            <Text style={styles.primaryBtnText}>Renew Subscription</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.outlineBtn, { width: 56, marginBottom: 0 }, isRefreshing && { opacity: 0.8 }]}
+                            onPress={handleRefresh}
+                            disabled={isRefreshing}
+                        >
+                            {isRefreshing ? (
+                                <ActivityIndicator size="small" color={COLORS.brand} />
+                            ) : (
+                                <MaterialIcons name="refresh" size={24} color={COLORS.brand} />
+                            )}
+                        </TouchableOpacity>
+                    </View>
 
                     <View style={styles.secondaryActions}>
                         <TouchableOpacity 
@@ -146,7 +155,8 @@ export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
                 <Text style={styles.footerText}>
                     &copy; {new Date().getFullYear()} LeadBajaar. All rights reserved.
                 </Text>
-            </SafeAreaView>
+                </SafeAreaView>
+            </LinearGradient>
         );
     }
 
@@ -156,7 +166,9 @@ export const SubscriptionGuard = ({ children }: SubscriptionGuardProps) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.white,
+    },
+    safeArea: {
+        flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -189,12 +201,12 @@ const styles = StyleSheet.create({
     },
     statusCard: {
         width: '100%',
-        backgroundColor: COLORS.slate[50],
+        backgroundColor: COLORS.white,
         borderRadius: BORDER_RADIUS.xl,
         padding: SPACING.lg,
         marginBottom: SPACING.xxl,
         borderWidth: 1,
-        borderColor: COLORS.slate[100],
+        borderColor: COLORS.brandLight,
     },
     statusRow: {
         flexDirection: 'row',
@@ -206,6 +218,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: SPACING.sm,
+        flexShrink: 0,
     },
     statusLabelText: {
         fontSize: 12,
@@ -215,6 +228,10 @@ const styles = StyleSheet.create({
         letterSpacing: 1,
     },
     statusValueText: {
+        flex: 1,
+        flexShrink: 1,
+        textAlign: 'right',
+        marginLeft: SPACING.md,
         fontSize: 15,
         fontWeight: FONT_WEIGHTS.bold,
         color: COLORS.slate[800],
@@ -224,24 +241,43 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.slate[200],
         marginVertical: SPACING.md,
     },
+    primaryActionsRow: {
+        flexDirection: 'row',
+        width: '100%',
+        gap: SPACING.md,
+        marginBottom: SPACING.lg,
+    },
     primaryBtn: {
         width: '100%',
         height: 56,
-        backgroundColor: COLORS.primary,
-        borderRadius: BORDER_RADIUS.lg,
+        backgroundColor: COLORS.brand,
+        borderRadius: 28,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: SPACING.sm,
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.2,
-        shadowRadius: 12,
-        elevation: 8,
         marginBottom: SPACING.lg,
     },
     primaryBtnText: {
         color: COLORS.white,
+        fontSize: 16,
+        fontWeight: FONT_WEIGHTS.bold,
+    },
+    outlineBtn: {
+        width: '100%',
+        height: 56,
+        backgroundColor: 'transparent',
+        borderWidth: 1,
+        borderColor: COLORS.brand,
+        borderRadius: 28,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: SPACING.sm,
+        marginBottom: SPACING.lg,
+    },
+    outlineBtnText: {
+        color: COLORS.brand,
         fontSize: 16,
         fontWeight: FONT_WEIGHTS.bold,
     },
@@ -253,12 +289,14 @@ const styles = StyleSheet.create({
     secondaryBtn: {
         flex: 1,
         height: 48,
-        backgroundColor: COLORS.slate[100],
+        backgroundColor: COLORS.white,
         borderRadius: BORDER_RADIUS.lg,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: SPACING.xs,
+        borderWidth: 1,
+        borderColor: COLORS.brandLight,
     },
     secondaryBtnText: {
         color: COLORS.slate[700],

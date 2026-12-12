@@ -219,10 +219,10 @@ export default function SettingsScreen() {
                         handleChangePassword
                     )}
                     {renderSettingItem(
-                        'shield-star-outline',
-                        'Account Tier',
-                        'Standard Access',
-                        () => {},
+                        'credit-card-outline',
+                        'Billing & Usage',
+                        'View current plan, limits, and usage',
+                        () => navigation.navigate('BillingUsage'),
                         undefined,
                         false,
                         true

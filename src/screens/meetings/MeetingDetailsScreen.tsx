@@ -9,6 +9,9 @@ import {
     Share,
     Image,
     Dimensions,
+    Clipboard,
+    PermissionsAndroid,
+    Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -21,6 +24,10 @@ import { EditableTextCard } from '../../components/EditableTextCard';
 import { RescheduleModal } from '../../components/RescheduleModal';
 import { AppModal, AppModalType } from '../../components/AppModal';
 import { HostAssignModal } from '../../components/HostAssignModal';
+import RNImmediatePhoneCall from 'react-native-immediate-phone-call';
+import { toCallablePhone } from '../../lib/phone';
+import FontAwesome from 'react-native-vector-icons/FontAwesome';
+import { WhatsAppActionSheet } from '../../components/WhatsAppActionSheet';
 
 const calendarImage = require('../../assets/images/meeting_calendar.png');
 
@@ -41,6 +48,9 @@ export default function MeetingDetailsScreen(props: any) {
     const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [resultModal, setResultModal] = useState<{ type: AppModalType; title: string; message?: string } | null>(null);
+    const [copied, setCopied] = useState(false);
+    const [whatsAppSheetVisible, setWhatsAppSheetVisible] = useState(false);
+    const [whatsAppPhone, setWhatsAppPhone] = useState('');
 
     const showResult = (type: AppModalType, title: string, message?: string) => {
         setResultModal({ type, title, message });
@@ -183,6 +193,45 @@ export default function MeetingDetailsScreen(props: any) {
         }
     };
 
+    const handleCall = async (phone: string) => {
+        if (!phone) {
+            showResult('error', 'Error', 'No phone number available');
+            return;
+        }
+        
+        try {
+            if (Platform.OS === 'android') {
+                const granted = await PermissionsAndroid.request(
+                    PermissionsAndroid.PERMISSIONS.CALL_PHONE,
+                    {
+                        title: 'Phone Call Permission',
+                        message: 'This app needs access to make phone calls directly.',
+                        buttonNeutral: 'Ask Me Later',
+                        buttonNegative: 'Cancel',
+                        buttonPositive: 'OK',
+                    }
+                );
+                if (granted === PermissionsAndroid.RESULTS.GRANTED) {
+                    RNImmediatePhoneCall.immediatePhoneCall(toCallablePhone(phone));
+                    return;
+                }
+            }
+            Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        } catch (error) {
+            console.warn(error);
+            Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        }
+    };
+
+    const handleWhatsApp = (phone: string) => {
+        if (!phone) {
+            showResult('error', 'Error', 'No phone number available');
+            return;
+        }
+        setWhatsAppPhone(phone);
+        setWhatsAppSheetVisible(true);
+    };
+
     const manageOptions = [
         { key: 'reschedule', label: 'Reschedule invitee', icon: 'calendar-outline', onPress: () => { setActionSheetVisible(false); setTimeout(() => setRescheduleVisible(true), 500); } },
         { key: 'share', label: 'Share rescheduling link', icon: 'share-social-outline', onPress: handleShare },
@@ -264,6 +313,28 @@ export default function MeetingDetailsScreen(props: any) {
                         </View>
                     </View>
                 )}
+                {!!meeting?.lead?.phone && (
+                    <View style={[styles.metaRow, { marginTop: 12 }]}>
+                        <View style={styles.metaIconWrap}><Icon name="call-outline" size={16} color={COLORS.slate[500]} /></View>
+                        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                            <View>
+                                <Text style={styles.metaLabel}>Phone</Text>
+                                <Text style={styles.metaValue}>{meeting.lead.phone}</Text>
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
+                                <TouchableOpacity onPress={() => { Clipboard.setString(meeting.lead.phone); setCopied(true); setTimeout(() => setCopied(false), 2000); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <MaterialIcons name={copied ? "check" : "content-copy"} size={20} color={copied ? "#10B981" : "#000000"} />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => handleCall(meeting.lead.phone)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <MaterialIcons name="phone" size={20} color="#2563eb" />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => handleWhatsApp(meeting.lead.phone)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <FontAwesome name="whatsapp" size={20} color="#16a34a" />
+                            </TouchableOpacity>
+                            </View>
+                        </View>
+                    </View>
+                )}
                 {!!meeting?.timezone && (
                     <View style={styles.metaRow}>
                         <View style={styles.metaIconWrap}><Icon name="globe-outline" size={16} color={COLORS.slate[500]} /></View>
@@ -283,7 +354,24 @@ export default function MeetingDetailsScreen(props: any) {
                 meeting.questionnaire.map((item: any, i: number) => (
                     <View key={i} style={styles.sectionCard}>
                         <Text style={styles.questionText}>{item.question}</Text>
-                        <Text style={styles.answerText}>{item.answer || 'No answer provided'}</Text>
+                        {item.question?.toLowerCase().includes('phone') && item.answer ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                                <Text style={[styles.answerText, { marginBottom: 0 }]}>{item.answer}</Text>
+                                <View style={{ flexDirection: 'row', gap: 12 }}>
+                                    <TouchableOpacity onPress={() => { Clipboard.setString(item.answer); setCopied(true); setTimeout(() => setCopied(false), 2000); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <MaterialIcons name={copied ? "check" : "content-copy"} size={20} color={copied ? "#10B981" : "#000000"} />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity onPress={() => handleCall(item.answer)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <MaterialIcons name="phone" size={20} color="#2563eb" />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity onPress={() => handleWhatsApp(item.answer)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <FontAwesome name="whatsapp" size={20} color="#16a34a" />
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+                        ) : (
+                            <Text style={styles.answerText}>{item.answer || 'No answer provided'}</Text>
+                        )}
                     </View>
                 ))
             ) : (
@@ -442,6 +530,12 @@ export default function MeetingDetailsScreen(props: any) {
                     onDismiss={() => setResultModal(null)}
                 />
             )}
+            
+            <WhatsAppActionSheet
+                visible={whatsAppSheetVisible}
+                onClose={() => setWhatsAppSheetVisible(false)}
+                phone={whatsAppPhone}
+            />
         </SafeAreaView>
     );
 }

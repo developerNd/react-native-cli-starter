@@ -99,15 +99,14 @@ const MainTabNavigator = (props: any) => {
       />
       <Tab.Screen
         name="Chat"
+        component={ChatScreen}
         options={{
           tabBarLabel: 'Chat',
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name={focused ? "chatbubble-ellipses" : "chatbubble-ellipses-outline"} focused={focused} color={color} />
           ),
         }}
-      >
-        {(props) => <ComingSoonScreen {...props} featureName="Live Chat" />}
-      </Tab.Screen>
+      />
       <Tab.Screen
         name="Settings"
         component={SettingsScreen}

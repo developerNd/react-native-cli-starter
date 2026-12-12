@@ -10,8 +10,11 @@ import { getEventTypes, updateEventType, deleteEventType, EventType } from '../.
 import { formatEventTypeSubtitle, formatAvailabilitySummary, getEventTypeBookingUrl } from '../../lib/eventTypeFormat';
 import { useAuth } from '../../contexts/AuthContext';
 import { EventTypeActionSheet } from '../../components/eventTypeEditor/EventTypeActionSheet';
+import { EventTemplateSelectionModal } from '../../components/meetings/EventTemplateSelectionModal';
 import { AppModal, AppModalType } from '../../components/AppModal';
 import { Toast } from '../../components/Toast';
+import { EVENT_TEMPLATES } from '../../constants/event-templates';
+import { buildDraftFromWizardAnswers, WizardAnswers } from '../../lib/eventTypeWizard';
 
 export default function EventTypesScreen(props: any) {
     const navigation = useNavigation<any>();
@@ -23,6 +26,7 @@ export default function EventTypesScreen(props: any) {
     const [deleting, setDeleting] = useState(false);
     const [resultModal, setResultModal] = useState<{ type: AppModalType; title: string; message?: string } | null>(null);
     const [toastVisible, setToastVisible] = useState(false);
+    const [templateModalVisible, setTemplateModalVisible] = useState(false);
 
     const fetchEventTypes = async () => {
         try {
@@ -90,6 +94,61 @@ export default function EventTypesScreen(props: any) {
         }
     };
 
+    const getDeviceTimezone = () => {
+        try {
+            return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        } catch {
+            return 'UTC';
+        }
+    };
+
+    const handleSelectTemplate = (templateId: string) => {
+        setTemplateModalVisible(false);
+        if (templateId === 'scratch') {
+            navigation.navigate('EventTypeWizard', {});
+        } else if (templateId === 'one_on_one') {
+            navigation.navigate('EventTypeEditor', { eventType: { type: 'one_on_one' } });
+        } else if (templateId === 'group') {
+            navigation.navigate('EventTypeEditor', { eventType: { type: 'group' } });
+        } else {
+            const template = EVENT_TEMPLATES.find(t => t.id === templateId);
+            if (template) {
+                const templateName = template.name.replace('{{userName}}', user?.name || 'Your Name');
+                
+                if (template.fullPayload) {
+                    const draft = {
+                        ...template.fullPayload,
+                        title: templateName,
+                        description: template.description,
+                    };
+                    navigation.navigate('EventTypeEditor', { eventType: draft });
+                } else if (template.answers) {
+                    // Ensure default values for any missing answers to satisfy WizardAnswers type
+                    const fullAnswers: WizardAnswers = {
+                        purpose: template.answers.purpose || 'consultation',
+                        duration: template.answers.duration || 30,
+                        format: template.answers.format || 'one_on_one',
+                        location: template.answers.location || 'video',
+                        schedulePattern: template.answers.schedulePattern || 'wide_open',
+                        notice: template.answers.notice || 'one_day',
+                        buffer: template.answers.buffer || 'none',
+                        dailyCap: template.answers.dailyCap || 'none',
+                        bookingWindowDays: template.answers.bookingWindowDays || 60,
+                        extraQuestions: template.answers.extraQuestions || [],
+                        groupSize: template.answers.groupSize,
+                        dailyCapCustom: template.answers.dailyCapCustom,
+                    };
+                    
+                    const draft = buildDraftFromWizardAnswers(fullAnswers, getDeviceTimezone());
+                    draft.title = templateName;
+                    draft.description = template.description;
+                    
+                    navigation.navigate('EventTypeEditor', { eventType: draft });
+                }
+            }
+        }
+    };
+
     const renderItem = ({ item }: { item: EventType }) => (
         <View style={styles.card}>
             <View style={[styles.accentBar, { backgroundColor: item.active ? COLORS.brand : COLORS.slate[300] }]} />
@@ -136,7 +195,7 @@ export default function EventTypesScreen(props: any) {
                 showBack
                 transparent
                 rightElement={
-                    <TouchableOpacity style={styles.addIconBtn} onPress={() => navigation.navigate('EventTypeEditor', {})}>
+                    <TouchableOpacity style={styles.addIconBtn} onPress={() => setTemplateModalVisible(true)}>
                         <MaterialIcons name="add" size={24} color={COLORS.brand} />
                     </TouchableOpacity>
                 }
@@ -191,6 +250,12 @@ export default function EventTypesScreen(props: any) {
                 loading={deleting}
                 onConfirm={confirmDelete}
                 onDismiss={() => setDeleteTarget(null)}
+            />
+
+            <EventTemplateSelectionModal
+                visible={templateModalVisible}
+                onClose={() => setTemplateModalVisible(false)}
+                onSelectTemplate={handleSelectTemplate}
             />
 
             <AppModal

@@ -11,7 +11,13 @@ import {
     View,
     Linking,
     Alert,
+    Clipboard,
+    PermissionsAndroid,
+    Platform,
 } from 'react-native';
+import Contacts from 'react-native-contacts';
+import RNImmediatePhoneCall from 'react-native-immediate-phone-call';
+import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { PaymentsModal } from '../../components/PaymentsModal';
@@ -21,6 +27,8 @@ import { getLead, updateLead, createPayment, Lead } from '../../lib/api';
 import { toCallablePhone } from '../../lib/phone';
 import { DealValueModal } from '../../components/DealValueModal';
 import { AddNoteModal } from '../../components/AddNoteModal';
+import { WhatsAppActionSheet } from '../../components/WhatsAppActionSheet';
+import { QuickActionModal } from '../../components/QuickActionModal';
 
 export default function LeadProfileScreen(props: any) {
     const navigation = useNavigation<any>();
@@ -34,18 +42,109 @@ export default function LeadProfileScreen(props: any) {
     const [dealValueVisible, setDealValueVisible] = React.useState(false);
     const [menuVisible, setMenuVisible] = React.useState(false);
     const [noteModalVisible, setNoteModalVisible] = React.useState(false);
+    const [editingNoteIndex, setEditingNoteIndex] = React.useState<number | null>(null);
+    const [editingNoteText, setEditingNoteText] = React.useState('');
+    const [copied, setCopied] = React.useState(false);
+    const [whatsAppSheetVisible, setWhatsAppSheetVisible] = React.useState(false);
+    const [quickActionVisible, setQuickActionVisible] = React.useState(false);
 
     const handleSaveNote = async (noteText: string) => {
         if (!lead || !noteText.trim()) return;
         try {
-            const dateStr = new Date().toLocaleDateString();
-            const formattedNote = `[${dateStr}] ${noteText}`;
-            const updatedNotes = lead.notes ? `${lead.notes}\n\n${formattedNote}` : formattedNote;
+            let updatedNotes = '';
+            if (editingNoteIndex !== null && lead.notes) {
+                const dateStr = new Date().toLocaleDateString();
+                const formattedNote = `[${dateStr}] ${noteText}`;
+                const notesArray = lead.notes.split('\n\n');
+                notesArray[editingNoteIndex] = formattedNote;
+                updatedNotes = notesArray.join('\n\n');
+            } else {
+                const dateStr = new Date().toLocaleDateString();
+                const formattedNote = `[${dateStr}] ${noteText}`;
+                updatedNotes = lead.notes ? `${lead.notes}\n\n${formattedNote}` : formattedNote;
+            }
             
             await updateLead(lead.id, { notes: updatedNotes });
             fetchLead();
+            setEditingNoteIndex(null);
+            setEditingNoteText('');
         } catch (error) {
             Alert.alert('Error', 'Failed to save note');
+        }
+    };
+
+    const handleDeleteNote = (index: number) => {
+        if (!lead || !lead.notes) return;
+        Alert.alert(
+            'Delete Note',
+            'Are you sure you want to delete this note?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                { 
+                    text: 'Delete', 
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            const notesArray = lead.notes!.split('\n\n');
+                            notesArray.splice(index, 1);
+                            const updatedNotes = notesArray.join('\n\n');
+                            await updateLead(lead.id, { notes: updatedNotes });
+                            fetchLead();
+                        } catch (error) {
+                            Alert.alert('Error', 'Failed to delete note');
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
+    const handleSaveContact = async () => {
+        try {
+            if (Platform.OS === 'android') {
+                const granted = await PermissionsAndroid.request(
+                    PermissionsAndroid.PERMISSIONS.WRITE_CONTACTS,
+                    {
+                        title: 'Contacts Permission',
+                        message: 'This app needs access to your contacts to save leads.',
+                        buttonNeutral: 'Ask Me Later',
+                        buttonNegative: 'Cancel',
+                        buttonPositive: 'OK',
+                    }
+                );
+                if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+                    Alert.alert('Permission Denied', 'Cannot save contact without permission.');
+                    return;
+                }
+            }
+            
+            const nameParts = (lead?.name || '').split(' ');
+            const givenName = nameParts[0] || '';
+            const familyName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
+            
+            const newContact = {
+                givenName: givenName,
+                familyName: familyName,
+                displayName: lead?.name || '',
+                phoneNumbers: [{
+                    label: 'mobile',
+                    number: lead?.phone || '',
+                }],
+                emailAddresses: lead?.email ? [{
+                    label: 'work',
+                    email: lead.email,
+                }] : [],
+                jobTitle: lead?.profession || '',
+                company: lead?.city || '',
+            };
+            
+            Contacts.openContactForm(newContact).catch(err => {
+                console.warn(err);
+                Alert.alert('Error', 'Failed to open contact form.');
+            });
+        } catch (error) {
+            console.warn(error);
+            Alert.alert('Error', 'Failed to save contact.');
         }
     };
 
@@ -88,6 +187,13 @@ export default function LeadProfileScreen(props: any) {
     }, [id]);
 
     const toggleMenu = () => setMenuVisible(!menuVisible);
+
+    const getInitials = (name: string) => {
+        if (!name) return 'U';
+        const parts = name.trim().split(' ');
+        if (parts.length > 1) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        return name.substring(0, 2).toUpperCase();
+    };
 
     const getStageStyle = (stage: string) => {
         switch (stage) {
@@ -134,12 +240,35 @@ export default function LeadProfileScreen(props: any) {
         }
     };
 
-    const handleCall = (phone: string) => {
+    const handleCall = async (phone: string) => {
         if (!phone) {
             Alert.alert('Error', 'No phone number available');
             return;
         }
-        Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        
+        try {
+            if (Platform.OS === 'android') {
+                const granted = await PermissionsAndroid.request(
+                    PermissionsAndroid.PERMISSIONS.CALL_PHONE,
+                    {
+                        title: 'Phone Call Permission',
+                        message: 'This app needs access to make phone calls directly.',
+                        buttonNeutral: 'Ask Me Later',
+                        buttonNegative: 'Cancel',
+                        buttonPositive: 'OK',
+                    }
+                );
+                if (granted === PermissionsAndroid.RESULTS.GRANTED) {
+                    RNImmediatePhoneCall.immediatePhoneCall(toCallablePhone(phone));
+                    return;
+                }
+            }
+            // Fallback to standard dialer
+            Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        } catch (error) {
+            console.warn(error);
+            Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        }
     };
 
     const handleWhatsApp = (phone: string) => {
@@ -147,8 +276,7 @@ export default function LeadProfileScreen(props: any) {
             Alert.alert('Error', 'No phone number available');
             return;
         }
-        const cleanPhone = phone.replace(/\D/g, '');
-        Linking.openURL(`whatsapp://send?phone=${cleanPhone}`);
+        setWhatsAppSheetVisible(true);
     };
 
     const handleEmail = (email: string) => {
@@ -200,103 +328,116 @@ export default function LeadProfileScreen(props: any) {
         if (!lead) return null;
         return (
             <View style={styles.sectionsContainer}>
-                <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>CONTACT INFORMATION</Text>
-                    <View style={styles.infoCard}>
-                        <View style={styles.infoItem}>
-                            <View style={styles.infoIconBox}>
-                                <MaterialIcons name="phone" size={20} color={COLORS.primary} />
-                            </View>
-                            <View style={styles.infoTextContainer}>
-                                <Text style={styles.infoLabel}>Mobile Phone</Text>
-                                <Text style={styles.infoVal}>{lead.phone || 'N/A'}</Text>
-                            </View>
-                            <MaterialIcons name="chevron-right" size={20} color="#CBD5E1" />
+                <View style={styles.cardContainer}>
+                    <View style={styles.cardHeader}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <MaterialIcons name="person" size={20} color={COLORS.brand} />
+                            <Text style={styles.cardTitle}>Contact Information</Text>
                         </View>
-
+                        <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} onPress={() => setQuickActionVisible(true)}>
+                            <MaterialIcons name="edit" size={14} color={COLORS.brand} />
+                            <Text style={{ fontSize: 13, color: COLORS.brand, fontWeight: '600' }}>Edit</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <View style={styles.cardContent}>
+                        <View style={styles.cardRow}>
+                            <View style={styles.cardRowIcon}>
+                                <MaterialIcons name="phone" size={20} color={COLORS.slate[500]} />
+                            </View>
+                            <View style={styles.cardRowText}>
+                                <Text style={styles.cardRowLabel}>Mobile Phone</Text>
+                                <Text style={styles.cardRowValue}>{lead.phone || 'N/A'}</Text>
+                            </View>
+                            {lead.phone ? (
+                                <View style={styles.cardRowActions}>
+                                    <TouchableOpacity onPress={() => { Clipboard.setString(lead.phone); setCopied(true); setTimeout(() => setCopied(false), 2000); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <MaterialIcons name={copied ? "check" : "content-copy"} size={20} color={copied ? "#10B981" : "#000000"} />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity onPress={() => handleCall(lead.phone)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <MaterialIcons name="phone" size={20} color="#2563eb" />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity onPress={() => handleWhatsApp(lead.phone)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <FontAwesome name="whatsapp" size={20} color="#16a34a" />
+                                    </TouchableOpacity>
+                                </View>
+                            ) : null}
+                        </View>
                         <View style={styles.divider} />
-
-                        <View style={styles.infoItem}>
-                            <View style={styles.infoIconBox}>
-                                <MaterialIcons name="alternate-email" size={20} color={COLORS.primary} />
+                        <View style={styles.cardRow}>
+                            <View style={styles.cardRowIcon}>
+                                <MaterialIcons name="alternate-email" size={20} color={COLORS.slate[500]} />
                             </View>
-                            <View style={styles.infoTextContainer}>
-                                <Text style={styles.infoLabel}>Work Email</Text>
-                                <Text style={styles.infoVal}>{lead.email}</Text>
+                            <View style={styles.cardRowText}>
+                                <Text style={styles.cardRowLabel}>Work Email</Text>
+                                <Text style={styles.cardRowValue}>{lead.email || '—'}</Text>
                             </View>
-                            <MaterialIcons name="chevron-right" size={20} color="#CBD5E1" />
+                            {!lead.email && (
+                                <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center' }} onPress={() => setQuickActionVisible(true)}>
+                                    <Text style={{ fontSize: 13, color: COLORS.brand, fontWeight: '600' }}>Add Email</Text>
+                                    <MaterialIcons name="chevron-right" size={16} color={COLORS.brand} />
+                                </TouchableOpacity>
+                            )}
                         </View>
                     </View>
                 </View>
 
-                <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>LEAD ATTRIBUTION</Text>
-                    <View style={styles.infoCard}>
-                        <View style={styles.infoItem}>
-                            <View style={styles.infoIconBox}>
-                                <MaterialIcons name="campaign" size={20} color={COLORS.primary} />
+                {/* Lead Attribution */}
+                <View style={styles.cardContainer}>
+                    <View style={styles.cardHeader}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <MaterialIcons name="campaign" size={20} color={COLORS.brand} />
+                            <Text style={styles.cardTitle}>Lead Attribution</Text>
+                        </View>
+                    </View>
+                    <View style={styles.cardContent}>
+                        <View style={styles.cardRow}>
+                            <View style={styles.cardRowIcon}>
+                                <MaterialIcons name="campaign" size={20} color={COLORS.slate[500]} />
                             </View>
-                            <View style={styles.infoTextContainer}>
-                                <Text style={styles.infoLabel}>Lead Source</Text>
-                                <Text style={styles.infoVal}>{lead.source}</Text>
+                            <View style={styles.cardRowText}>
+                                <Text style={styles.cardRowLabel}>Lead Source</Text>
+                                <Text style={styles.cardRowValue}>{lead.source}</Text>
                             </View>
                             <View style={styles.sourceBadge}>
                                 <Text style={styles.sourceBadgeText}>ORGANIC</Text>
                             </View>
                         </View>
-
                         <View style={styles.divider} />
-
-                        <View style={styles.infoItem}>
-                            <View style={styles.infoIconBox}>
-                                <MaterialIcons name="event" size={20} color={COLORS.primary} />
+                        <View style={styles.cardRow}>
+                            <View style={styles.cardRowIcon}>
+                                <MaterialIcons name="event" size={20} color={COLORS.slate[500]} />
                             </View>
-                            <View style={styles.infoTextContainer}>
-                                <Text style={styles.infoLabel}>Date Created</Text>
-                                <Text style={styles.infoVal}>{formatLeadDate(lead.created_at)}</Text>
+                            <View style={styles.cardRowText}>
+                                <Text style={styles.cardRowLabel}>Date Created</Text>
+                                <Text style={styles.cardRowValue}>{formatLeadDate(lead.created_at)}</Text>
                             </View>
                         </View>
                     </View>
                 </View>
 
-                <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>ASSIGNMENT & TAGS</Text>
-                    <View style={styles.infoCard}>
-                        <View style={styles.infoItem}>
-                            <View style={styles.infoIconBox}>
-                                <MaterialIcons name="person" size={20} color={COLORS.primary} />
-                            </View>
-                            <View style={styles.infoTextContainer}>
-                                <Text style={styles.infoLabel}>Assigned To</Text>
-                                <Text style={styles.infoVal}>{lead.assigned_to || 'Unassigned'}</Text>
-                            </View>
-                            {lead.assigned_to && (
-                                <View style={{ backgroundColor: '#F3F4F6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
-                                    <Text style={{ fontSize: 10, color: '#4B5563', fontWeight: 'bold' }}>AGENT</Text>
-                                </View>
-                            )}
+                {/* Tags */}
+                <View style={styles.cardContainer}>
+                    <View style={styles.cardHeader}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <MaterialIcons name="local-offer" size={20} color={COLORS.brand} />
+                            <Text style={styles.cardTitle}>Tags</Text>
                         </View>
-
-                        <View style={styles.divider} />
-
-                        <View style={[styles.infoItem, { alignItems: 'flex-start' }]}>
-                            <View style={styles.infoIconBox}>
-                                <MaterialIcons name="local-offer" size={20} color={COLORS.primary} />
-                            </View>
-                            <View style={styles.infoTextContainer}>
-                                <Text style={styles.infoLabel}>Tags</Text>
-                                <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                                    {lead.tags && lead.tags.length > 0 ? (
-                                        lead.tags.map((tag, i) => (
-                                            <View key={i} style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-                                                <Text style={{ fontSize: 11, color: '#1D40AF', fontWeight: '500' }}>{tag}</Text>
-                                            </View>
-                                        ))
-                                    ) : (
-                                        <Text style={{ fontSize: 13, color: '#757680', fontStyle: 'italic', marginTop: 2 }}>No tags added</Text>
-                                    )}
-                                </View>
-                            </View>
+                        <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.brandLight, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
+                            <MaterialIcons name="add" size={14} color={COLORS.brand} />
+                            <Text style={{ fontSize: 12, color: COLORS.brand, fontWeight: '600' }}>Add Tag</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <View style={styles.cardContent}>
+                        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                            {lead.tags && lead.tags.length > 0 ? (
+                                lead.tags.map((tag, i) => (
+                                    <View key={i} style={{ backgroundColor: COLORS.brandLight, borderWidth: 1, borderColor: COLORS.brandOverlay, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+                                        <Text style={{ fontSize: 11, color: COLORS.brand, fontWeight: '500' }}>{tag}</Text>
+                                    </View>
+                                ))
+                            ) : (
+                                <Text style={{ fontSize: 13, color: '#757680', fontStyle: 'italic', marginTop: 2 }}>No tags added</Text>
+                            )}
                         </View>
                     </View>
                 </View>
@@ -459,7 +600,11 @@ export default function LeadProfileScreen(props: any) {
         <View style={styles.sectionsContainer}>
             <View style={styles.notesHeader}>
                 <Text style={styles.sectionLabel}>LEAD NOTES</Text>
-                <TouchableOpacity style={styles.addNoteBtn} onPress={() => setNoteModalVisible(true)}>
+                <TouchableOpacity style={styles.addNoteBtn} onPress={() => {
+                    setEditingNoteIndex(null);
+                    setEditingNoteText('');
+                    setNoteModalVisible(true);
+                }}>
                     <MaterialIcons name="add" size={18} color={COLORS.primary} />
                     <Text style={styles.addNoteText}>Add Note</Text>
                 </TouchableOpacity>
@@ -477,8 +622,22 @@ export default function LeadProfileScreen(props: any) {
                     return (
                         <View key={i} style={styles.noteCard}>
                             <View style={styles.noteHeader}>
-                                <Text style={styles.noteTitle}>Note</Text>
-                                {!!date && <Text style={styles.noteDate}>{date}</Text>}
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    <Text style={styles.noteTitle}>Note</Text>
+                                    {!!date && <Text style={styles.noteDate}>{date}</Text>}
+                                </View>
+                                <View style={{ flexDirection: 'row', gap: 12 }}>
+                                    <TouchableOpacity onPress={() => {
+                                        setEditingNoteIndex(i);
+                                        setEditingNoteText(content);
+                                        setNoteModalVisible(true);
+                                    }}>
+                                        <MaterialIcons name="edit" size={16} color={COLORS.slate[500]} />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity onPress={() => handleDeleteNote(i)}>
+                                        <MaterialIcons name="delete" size={16} color="#DC2626" />
+                                    </TouchableOpacity>
+                                </View>
                             </View>
                             <Text style={styles.noteContent}>{content}</Text>
                         </View>
@@ -489,82 +648,149 @@ export default function LeadProfileScreen(props: any) {
     );
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
-            <ScreenHeader title="Lead Profile" showBack />
+        <LinearGradient
+            colors={[COLORS.brandLight, '#ffffff']}
+            style={styles.container}
+        >
+            <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+                <ScreenHeader 
+                    title="Lead Profile" 
+                    showBack 
+                    transparent 
+                    rightElement={
+                        <TouchableOpacity 
+                            onPress={() => setQuickActionVisible(true)} 
+                            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#ffffff', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border }}
+                        >
+                            <MaterialIcons name="edit" size={20} color={COLORS.text} />
+                        </TouchableOpacity>
+                    }
+                />
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 {/* Profile Header */}
-                <View style={styles.header}>
-                    <View style={styles.headerInfo}>
-                        <Text style={styles.name}>{lead.name}</Text>
-                        <View style={styles.subInfoRow}>
-                            <MaterialIcons name="work" size={14} color={COLORS.muted} />
-                            <Text style={styles.role}>{lead.profession || 'Professional'}</Text>
-                            <View style={styles.dotSeparator} />
-                            <MaterialIcons name="location-city" size={14} color={COLORS.muted} />
-                            <Text style={styles.role}>{lead.city || 'Location N/A'}</Text>
+                <View style={styles.profileCardWrapper}>
+                    <View style={styles.profileCard}>
+                        <View style={styles.profileAvatar}>
+                            <Text style={styles.profileAvatarText}>{getInitials(lead.name)}</Text>
                         </View>
-
-                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-                            {/* Temperature Badge */}
-                            <View style={[styles.statusBadge, {
-                                backgroundColor: getTemperatureStyle(lead.status || 'Warm').bg,
-                                borderColor: getTemperatureStyle(lead.status || 'Warm').border,
-                                marginTop: 0
-                            }]}>
-                                <View style={[styles.statusDot, { backgroundColor: getTemperatureStyle(lead.status || 'Warm').text }]} />
-                                <Text style={[styles.statusText, {
-                                    color: getTemperatureStyle(lead.status || 'Warm').text
-                                }]}>
-                                    {(lead.status || 'WARM').toUpperCase()}
-                                </Text>
+                        <View style={styles.profileInfo}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.profileName}>{lead.name}</Text>
+                                    <View style={styles.profileSubInfo}>
+                                        <MaterialIcons name="work" size={16} color={COLORS.muted} />
+                                        <Text style={styles.profileRole}>{lead.profession || 'Professional'}</Text>
+                                        <View style={styles.dotSeparator} />
+                                        <MaterialIcons name="location-city" size={16} color={COLORS.muted} />
+                                        <Text style={styles.profileRole}>{lead.city || 'Location N/A'}</Text>
+                                    </View>
+                                </View>
                             </View>
 
-                            {/* Stage Badge */}
-                            <View style={[styles.statusBadge, {
-                                backgroundColor: getStageStyle(lead.stage || 'New').bg,
-                                borderColor: getStageStyle(lead.stage || 'New').border,
-                                marginTop: 0
-                            }]}>
-                                <Text style={[styles.statusText, {
-                                    color: getStageStyle(lead.stage || 'New').text
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                                {/* Temperature Badge */}
+                                <View style={[styles.statusBadge, {
+                                    backgroundColor: getTemperatureStyle(lead.status || 'Warm').bg,
+                                    borderColor: getTemperatureStyle(lead.status || 'Warm').border,
                                 }]}>
-                                    {(lead.stage || 'NEW').toUpperCase()}
-                                </Text>
+                                    <View style={[styles.statusDot, { backgroundColor: getTemperatureStyle(lead.status || 'Warm').text }]} />
+                                    <Text style={[styles.statusText, {
+                                        color: getTemperatureStyle(lead.status || 'Warm').text
+                                    }]}>
+                                        {(lead.status || 'WARM').toUpperCase()}
+                                    </Text>
+                                </View>
+
+                                {/* Stage Badge */}
+                                <View style={[styles.statusBadge, {
+                                    backgroundColor: getStageStyle(lead.stage || 'New').bg,
+                                    borderColor: getStageStyle(lead.stage || 'New').border,
+                                }]}>
+                                    <Text style={[styles.statusText, {
+                                        color: getStageStyle(lead.stage || 'New').text
+                                    }]}>
+                                        {(lead.stage || 'NEW').toUpperCase()}
+                                    </Text>
+                                </View>
                             </View>
                         </View>
                     </View>
                 </View>
 
                 {/* Action Grid */}
-                <View style={styles.actionGrid}>
-                    {[
-                        { icon: 'phone', family: 'MaterialIcons', label: 'Call', color: COLORS.slate[700], bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => handleCall(lead.phone) },
-                        { icon: 'whatsapp', family: 'FontAwesome', label: 'WhatsApp', color: '#16a34a', bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => handleWhatsApp(lead.phone) },
-                        { icon: 'mail', family: 'MaterialIcons', label: 'Email', color: COLORS.slate[700], bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => handleEmail(lead.email) },
-                        { icon: 'pending-actions', family: 'MaterialIcons', label: 'Notes', color: COLORS.slate[700], bg: COLORS.white, textColor: COLORS.slate[700], onPress: () => setActiveTab('Notes') },
-                    ].map((action, i) => (
-                        <TouchableOpacity key={i} style={styles.actionItem} onPress={action.onPress}>
-                            {action.family === 'FontAwesome' ? (
-                                <FontAwesome name={action.icon as any} size={18} color={action.color} />
-                            ) : (
-                                <MaterialIcons name={action.icon as any} size={20} color={action.color} />
-                            )}
-                            <Text style={[styles.actionLabel, { color: action.color }]}>{action.label}</Text>
-                        </TouchableOpacity>
-                    ))}
+                <View style={styles.actionGridContainer}>
+                    <TouchableOpacity style={styles.actionGridItem} onPress={() => handleCall(lead.phone)}>
+                        <View style={styles.actionGridItemContent}>
+                            <View style={[styles.actionGridIconWrapper, { backgroundColor: COLORS.brandLight }]}>
+                                <MaterialIcons name="phone" size={20} color={COLORS.brand} />
+                            </View>
+                            <View>
+                                <Text style={styles.actionGridLabel}>Call</Text>
+                                <Text style={styles.actionGridSubLabel}>Make a call</Text>
+                            </View>
+                        </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.actionGridItem} onPress={() => handleWhatsApp(lead.phone)}>
+                        <View style={styles.actionGridItemContent}>
+                            <View style={[styles.actionGridIconWrapper, { backgroundColor: '#DCFCE7' }]}>
+                                <FontAwesome name="whatsapp" size={20} color="#16a34a" />
+                            </View>
+                            <View>
+                                <Text style={styles.actionGridLabel}>WhatsApp</Text>
+                                <Text style={styles.actionGridSubLabel}>Chat on WhatsApp</Text>
+                            </View>
+                        </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.actionGridItem} onPress={() => handleEmail(lead.email)}>
+                        <View style={styles.actionGridItemContent}>
+                            <View style={[styles.actionGridIconWrapper, { backgroundColor: COLORS.brandLight }]}>
+                                <MaterialIcons name="mail" size={20} color={COLORS.brand} />
+                            </View>
+                            <View>
+                                <Text style={styles.actionGridLabel}>Email</Text>
+                                <Text style={styles.actionGridSubLabel}>Send an email</Text>
+                            </View>
+                        </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.actionGridItem} onPress={handleSaveContact}>
+                        <View style={styles.actionGridItemContent}>
+                            <View style={[styles.actionGridIconWrapper, { backgroundColor: COLORS.brandLight }]}>
+                                <MaterialIcons name="person-add" size={20} color={COLORS.brand} />
+                            </View>
+                            <View>
+                                <Text style={styles.actionGridLabel}>Save Contact</Text>
+                                <Text style={styles.actionGridSubLabel}>Add to phone</Text>
+                            </View>
+                        </View>
+                    </TouchableOpacity>
+                </View>
+
+                {/* Add Note Banner */}
+                <View style={styles.addNoteBannerContainer}>
+                    <TouchableOpacity style={styles.addNoteBanner} onPress={() => setNoteModalVisible(true)}>
+                        <View style={styles.addNoteBannerLeft}>
+                            <View style={[styles.actionGridIconWrapper, { backgroundColor: COLORS.brandLight }]}>
+                                <MaterialIcons name="assignment" size={20} color={COLORS.brand} />
+                            </View>
+                            <View>
+                                <Text style={styles.actionGridLabel}>Add Note</Text>
+                                <Text style={styles.actionGridSubLabel}>Keep track of details</Text>
+                            </View>
+                        </View>
+                        <MaterialIcons name="chevron-right" size={20} color="#CBD5E1" />
+                    </TouchableOpacity>
                 </View>
 
                 {/* Tabs */}
-                <View style={styles.tabBar}>
+                <View style={styles.tabContainer}>
                     {(['Details', 'Activity', 'Notes'] as const).map((tab) => (
                         <TouchableOpacity
                             key={tab}
-                            style={[styles.tab, activeTab === tab && styles.activeTab]}
+                            style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
                             onPress={() => setActiveTab(tab)}
                         >
-                            <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text>
-                            {activeTab === tab && <View style={styles.tabIndicator} />}
+                            <Text style={[styles.tabButtonText, activeTab === tab && styles.tabButtonTextActive]}>{tab}</Text>
                         </TouchableOpacity>
                     ))}
                 </View>
@@ -574,6 +800,16 @@ export default function LeadProfileScreen(props: any) {
                 {activeTab === 'Activity' && renderActivity()}
                 {activeTab === 'Notes' && renderNotes()}
             </ScrollView>
+
+            <QuickActionModal
+                visible={quickActionVisible}
+                onClose={() => setQuickActionVisible(false)}
+                lead={lead}
+                onUpdate={async (updates) => {
+                    await updateLead(lead.id, updates);
+                    fetchLead();
+                }}
+            />
 
             <PaymentsModal
                 visible={paymentsVisible}
@@ -593,17 +829,28 @@ export default function LeadProfileScreen(props: any) {
 
             <AddNoteModal
                 visible={noteModalVisible}
-                onClose={() => setNoteModalVisible(false)}
+                onClose={() => {
+                    setNoteModalVisible(false);
+                    setEditingNoteIndex(null);
+                    setEditingNoteText('');
+                }}
                 onSave={handleSaveNote}
+                initialNote={editingNoteText}
             />
-        </SafeAreaView>
+
+            <WhatsAppActionSheet
+                visible={whatsAppSheetVisible}
+                onClose={() => setWhatsAppSheetVisible(false)}
+                phone={lead.phone || ''}
+            />
+            </SafeAreaView>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#ffffff',
     },
     navBar: {
         flexDirection: 'row',
@@ -628,40 +875,91 @@ const styles = StyleSheet.create({
     scrollContent: {
         paddingBottom: 40,
     },
-    header: {
+    profileCardWrapper: {
+        paddingHorizontal: 16,
+        marginTop: 4,
+    },
+    profileCard: {
+        backgroundColor: '#ffffff',
+        borderRadius: 16,
+        padding: 16,
+        flexDirection: 'row',
         alignItems: 'center',
-        marginTop: 24,
-    },
-    avatarContainer: {
-        position: 'relative',
-    },
-    avatar: {
-        width: 96,
-        height: 96,
-        borderRadius: 48,
-        borderWidth: 4,
+        borderWidth: 1,
         borderColor: '#e3e2e6',
     },
-    onlineBadge: {
-        position: 'absolute',
-        bottom: 4,
-        right: 4,
-        width: 24,
-        height: 24,
-        backgroundColor: '#10B981',
-        borderRadius: 12,
-        borderWidth: 3,
-        borderColor: '#ffffff',
-    },
-    headerInfo: {
+    profileAvatar: {
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        backgroundColor: COLORS.brand,
+        justifyContent: 'center',
         alignItems: 'center',
-        marginTop: 16,
+        marginRight: 16,
     },
-    name: {
+    profileAvatarText: {
+        color: '#ffffff',
         fontSize: 24,
-        fontWeight: '600',
+        fontWeight: '700',
+    },
+    profileInfo: {
+        flex: 1,
+    },
+    profileName: {
+        fontSize: 20,
+        fontWeight: '700',
         color: '#1b1b1f',
-        letterSpacing: -0.5,
+        marginBottom: 4,
+    },
+    profileSubInfo: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    profileRole: {
+        fontSize: 14,
+        color: COLORS.slate[500],
+        fontWeight: '500',
+    },
+    profileDot: {
+        width: 3,
+        height: 3,
+        borderRadius: 1.5,
+        backgroundColor: COLORS.slate[400],
+        marginHorizontal: 4,
+    },
+    profileBadges: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 8,
+    },
+    profileBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        borderWidth: 1,
+        gap: 4,
+    },
+    profileBadgeDot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+    },
+    profileBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+        letterSpacing: 0.5,
+    },
+    profileEditBtn: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#F3F4F6',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     role: {
         fontSize: 13,
@@ -702,66 +1000,141 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         letterSpacing: 0.5,
     },
-    actionGrid: {
+    actionGridContainer: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         paddingHorizontal: 16,
-        marginTop: 32,
-        gap: 8,
+        marginTop: 16,
+        gap: 12,
+        justifyContent: 'space-between',
     },
-    actionItem: {
+    actionGridItem: {
         width: '48%',
-        flexGrow: 1,
+        backgroundColor: '#ffffff',
+        borderRadius: 16,
+        padding: 12,
+        borderWidth: 1,
+        borderColor: '#e3e2e6',
+    },
+    actionGridItemContent: {
         flexDirection: 'row',
         alignItems: 'center',
+        gap: 12,
+    },
+    actionGridIconWrapper: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
         justifyContent: 'center',
-        backgroundColor: '#ffffff',
-        borderWidth: 1,
-        borderColor: '#c5c6d0',
-        borderRadius: 100,
-        paddingVertical: 10,
-        gap: 6,
+        alignItems: 'center',
     },
-    actionIconBox: {
-        display: 'none',
-    },
-    actionLabel: {
+    actionGridLabel: {
         fontSize: 13,
-        fontWeight: '600',
+        fontWeight: '700',
+        color: '#1b1b1f',
+        marginBottom: 2,
     },
-    tabBar: {
+    actionGridSubLabel: {
+        fontSize: 11,
+        color: COLORS.slate[500],
+    },
+    addNoteBannerContainer: {
+        paddingHorizontal: 16,
+        marginTop: 12,
+    },
+    addNoteBanner: {
         flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: '#ffffff',
+        borderRadius: 16,
+        padding: 12,
+        borderWidth: 1,
+        borderColor: '#e3e2e6',
+    },
+    addNoteBannerLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    tabContainer: {
+        flexDirection: 'row',
+        paddingHorizontal: 16,
+        marginTop: 24,
         borderBottomWidth: 1,
         borderBottomColor: '#e3e2e6',
-        marginTop: 32,
-        paddingHorizontal: 16,
+        gap: 24,
     },
-    tab: {
-        flex: 1,
+    tabButton: {
         paddingVertical: 12,
-        alignItems: 'center',
+        borderBottomWidth: 3,
+        borderBottomColor: 'transparent',
     },
-    activeTab: {
-        backgroundColor: 'transparent',
+    tabButtonActive: {
+        borderBottomColor: COLORS.brand,
     },
-    tabText: {
+    tabButtonText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#757680',
+        color: COLORS.slate[500],
     },
-    activeTabText: {
-        color: '#2e51c9',
+    tabButtonTextActive: {
+        color: COLORS.brand,
         fontWeight: '700',
     },
-    tabIndicator: {
-        position: 'absolute',
-        bottom: -1,
-        left: 0,
-        right: 0,
-        height: 3,
-        backgroundColor: '#2e51c9',
-        borderTopLeftRadius: 3,
-        borderTopRightRadius: 3,
+    cardContainer: {
+        backgroundColor: '#ffffff',
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#e3e2e6',
+        overflow: 'hidden',
+    },
+    cardHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f1f1f1',
+    },
+    cardTitle: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: '#1b1b1f',
+    },
+    cardContent: {
+        padding: 16,
+    },
+    cardRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    cardRowIcon: {
+        width: 32,
+        height: 32,
+        borderRadius: 8,
+        backgroundColor: '#f5f3f8',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    cardRowText: {
+        flex: 1,
+    },
+    cardRowLabel: {
+        fontSize: 11,
+        color: COLORS.slate[500],
+        marginBottom: 2,
+    },
+    cardRowValue: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1b1b1f',
+    },
+    cardRowActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
     },
     sectionsContainer: {
         padding: 16,
@@ -927,10 +1300,6 @@ const styles = StyleSheet.create({
         width: 180,
         borderWidth: 1,
         borderColor: '#e3e2e6',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 12,
         zIndex: 1000,
     },
     menuItem: {

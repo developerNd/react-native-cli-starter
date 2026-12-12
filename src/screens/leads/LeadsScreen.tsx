@@ -13,7 +13,10 @@ import {
     View,
     Linking,
     Image,
+    PermissionsAndroid,
+    Platform,
 } from 'react-native';
+import RNImmediatePhoneCall from 'react-native-immediate-phone-call';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
@@ -27,6 +30,7 @@ import { LeadsDrawer } from '../../components/LeadsDrawer';
 import { SortLeadsDrawer, SortOption } from '../../components/SortLeadsDrawer';
 import { QuickActionModal } from '../../components/QuickActionModal';
 import { DealValueModal } from '../../components/DealValueModal';
+import { WhatsAppActionSheet } from '../../components/WhatsAppActionSheet';
 import { CustomAlert, AlertType } from '../../components/CustomAlert';
 import { Skeleton } from '../../components/common/Skeleton';
 import { BORDER_RADIUS, COLORS, SPACING } from '../../constants/theme';
@@ -71,6 +75,8 @@ export default function LeadsScreen() {
     const [quickActionVisible, setQuickActionVisible] = useState(false);
     const [dealValueVisible, setDealValueVisible] = useState(false);
     const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+    const [whatsAppSheetVisible, setWhatsAppSheetVisible] = useState(false);
+    const [whatsAppPhone, setWhatsAppPhone] = useState('');
 
     // Custom Alert State
     const [alertVisible, setAlertVisible] = useState(false);
@@ -325,7 +331,7 @@ export default function LeadsScreen() {
         },
         {
             id: 'import-leads',
-            icon: 'upload',
+            icon: 'download',
             label: 'Import Leads',
             description: 'Upload leads from CSV files',
             iconBg: COLORS.brandOverlay,
@@ -337,7 +343,7 @@ export default function LeadsScreen() {
         },
         {
             id: 'export-leads',
-            icon: 'download',
+            icon: 'upload',
             label: 'Export Leads',
             description: 'Download your lead database',
             iconBg: COLORS.brandOverlay,
@@ -414,12 +420,34 @@ export default function LeadsScreen() {
         }
     };
 
-    const handleCall = (phone: string) => {
+    const handleCall = async (phone: string) => {
         if (!phone) {
             showAlert('error', 'Error', 'No phone number available');
             return;
         }
-        Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        
+        try {
+            if (Platform.OS === 'android') {
+                const granted = await PermissionsAndroid.request(
+                    PermissionsAndroid.PERMISSIONS.CALL_PHONE,
+                    {
+                        title: 'Phone Call Permission',
+                        message: 'This app needs access to make phone calls directly.',
+                        buttonNeutral: 'Ask Me Later',
+                        buttonNegative: 'Cancel',
+                        buttonPositive: 'OK',
+                    }
+                );
+                if (granted === PermissionsAndroid.RESULTS.GRANTED) {
+                    RNImmediatePhoneCall.immediatePhoneCall(toCallablePhone(phone));
+                    return;
+                }
+            }
+            Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        } catch (error) {
+            console.warn(error);
+            Linking.openURL(`tel:${toCallablePhone(phone)}`);
+        }
     };
 
     const handleWhatsApp = (phone: string) => {
@@ -427,9 +455,8 @@ export default function LeadsScreen() {
             showAlert('error', 'Error', 'No phone number available');
             return;
         }
-        // Remove non-numeric characters for WhatsApp link
-        const cleanPhone = phone.replace(/\D/g, '');
-        Linking.openURL(`whatsapp://send?phone=${cleanPhone}`);
+        setWhatsAppPhone(phone);
+        setWhatsAppSheetVisible(true);
     };
 
     const handleQuickAction = (lead: Lead) => {
@@ -749,6 +776,12 @@ export default function LeadsScreen() {
                 menuItems={drawerMenuItems}
             />
 
+            <WhatsAppActionSheet
+                visible={whatsAppSheetVisible}
+                onClose={() => setWhatsAppSheetVisible(false)}
+                phone={whatsAppPhone}
+            />
+
             {/* Add Lead Modal */}
             <AddLeadModal
                 visible={addLeadModalVisible}
@@ -773,7 +806,7 @@ export default function LeadsScreen() {
                 onAssign={handleBulkAssign}
                 onAlert={(type, title, message) => showAlert(type, title, message)}
                 selectedCount={selectedLeads.length}
-                currentAssignees={Array.from(new Set(leads.filter(l => selectedLeads.includes(l.id)).map(l => Number(l.user_id)).filter(id => !isNaN(id) && id !== 0)))}
+                currentAssignees={Array.from(new Set(leads.filter(l => selectedLeads.includes(l.id)).map(l => Number(l.assigned_to)).filter(id => !isNaN(id) && id !== 0)))}
             />
 
             {/* Delete Leads Modal */}

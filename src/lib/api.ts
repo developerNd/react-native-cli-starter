@@ -9,6 +9,7 @@ const API_BASE_URL = 'https://api.leadbajaar.com/api';
 
 export const api = axios.create({
     baseURL: API_BASE_URL,
+    timeout: 15000, // 15 seconds timeout to prevent endless loading
     headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -24,16 +25,36 @@ api.interceptors.request.use(async (config) => {
     return config;
 });
 
-// Add response interceptor to handle 401 (expired/invalid token)
+// Add response interceptor to handle 401 (expired/invalid token) and automatic retries
 api.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
+        const config = error.config as any;
+
+        // Handle 401 Unauthorized
         if (error.response?.status === 401) {
             // Clear stored credentials
             await AsyncStorage.multiRemove(['token', 'user']);
             // Notify AuthContext to reset state and show Login screen
             authEvents.emitUnauthorized();
+            return Promise.reject(error);
         }
+
+        // Automatic retry logic for Network Errors or Timeouts
+        // We only retry up to 2 times
+        if (config && (!config._retryCount || config._retryCount < 2)) {
+            // Check if it's a network error (no response) or timeout (ECONNABORTED)
+            if (!error.response || error.code === 'ECONNABORTED' || error.message.includes('Network Error')) {
+                config._retryCount = (config._retryCount || 0) + 1;
+                
+                // Exponential backoff: wait 1s, then 2s
+                const delay = config._retryCount === 1 ? 1000 : 2000;
+                await new Promise((resolve) => setTimeout(resolve, delay));
+                
+                return api(config);
+            }
+        }
+
         return Promise.reject(error);
     }
 );
@@ -67,7 +88,12 @@ const handleApiError = (error: any) => {
             throw new Error(messages || data?.message || 'Validation error');
         }
 
-        throw new Error(data?.message || `Request failed with status ${status}`);
+        if (status) {
+            throw new Error(data?.message || `Request failed with status ${status}`);
+        }
+        
+        // If there's no status, it means it's a network error (like timeout or connection refused)
+        // Fall through to the network error handler below.
     }
 
     // Network error (no response at all)
@@ -360,7 +386,6 @@ export const logout = async () => {
         throw error;
     }
 };
-
 export const getLeads = async (params?: any) => {
     try {
         const response = await api.get('/leads', { params });
@@ -839,6 +864,73 @@ export const updateNotificationSettings = async (settings: Partial<NotificationS
 export const testPushNotification = async () => {
     try {
         const response = await api.post('/notifications/test-push');
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+// ==========================================
+// WhatsApp Cloud API Inbox
+// ==========================================
+
+export const getLeadsWithLatestMessages = async (page: number = 1, limit: number = 20, search: string = '') => {
+    try {
+        const response = await api.get('/conversations', { params: { page, limit, search } });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const getConversationMessages = async (conversationId: string | number, page: number = 1, limit: number = 20) => {
+    try {
+        const response = await api.get(`/conversations/${conversationId}/messages`, {
+            params: { page, limit }
+        });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const sendChatMessage = async (data: { receiver_id: string | number, message: string }) => {
+    try {
+        const response = await api.post('/send-message', data);
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+// ==========================================
+// Evolution API Inbox
+// ==========================================
+
+export const getEvolutionConversations = async (page: number = 1, limit: number = 20, search: string = '') => {
+    try {
+        const response = await api.get('/evolution/inbox/conversations', { params: { page, limit, search } });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const getEvolutionMessages = async (conversationId: number, page: number = 1, limit: number = 20) => {
+    try {
+        const response = await api.get(`/evolution/inbox/conversations/${conversationId}/messages`, { params: { page, limit } });
+        return response.data;
+    } catch (error) {
+        handleApiError(error);
+    }
+};
+
+export const sendEvolutionMessage = async (conversationId: number, message: string) => {
+    try {
+        const response = await api.post('/evolution/inbox/messages/send', {
+            conversation_id: conversationId,
+            message,
+        });
         return response.data;
     } catch (error) {
         handleApiError(error);

@@ -242,7 +242,13 @@ export const ImportExportModal = ({ visible, onClose, mode, onAlert, dataToExpor
 
         try {
             const res = await DocumentPicker.pickSingle({
-                type: [DocumentPicker.types.csv, DocumentPicker.types.plainText, DocumentPicker.types.allFiles],
+                type: [
+                    DocumentPicker.types.csv, 
+                    DocumentPicker.types.plainText, 
+                    DocumentPicker.types.xlsx, 
+                    DocumentPicker.types.xls, 
+                    DocumentPicker.types.allFiles
+                ],
                 copyTo: 'cachesDirectory',
             });
 
@@ -261,7 +267,16 @@ export const ImportExportModal = ({ visible, onClose, mode, onAlert, dataToExpor
                  fileUri = fileUri.replace('file://', '');
             }
 
-            const fileContent = await ReactNativeBlobUtil.fs.readFile(fileUri, 'utf8');
+            let fileContent = '';
+            const fileName = res.name?.toLowerCase() || '';
+            if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+                const XLSX = require('xlsx');
+                const base64 = await ReactNativeBlobUtil.fs.readFile(fileUri, 'base64');
+                const workbook = XLSX.read(base64, { type: 'base64' });
+                fileContent = XLSX.utils.sheet_to_csv(workbook.Sheets[workbook.SheetNames[0]]);
+            } else {
+                fileContent = await ReactNativeBlobUtil.fs.readFile(fileUri, 'utf8');
+            }
 
             Papa.parse(fileContent, {
                 header: false,
