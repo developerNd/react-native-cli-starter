@@ -300,7 +300,7 @@ export default function MeetingDetailsScreen(props: any) {
                         <Text style={styles.inviteeName}>{meeting?.lead?.name || 'Guest'}</Text>
                         <View style={styles.confirmedBadge}>
                             <Icon name="checkmark" size={11} color="#16a34a" />
-                            <Text style={styles.confirmedText}>{meeting?.status ? meeting.status.charAt(0).toUpperCase() + meeting.status.slice(1) : 'Confirmed'}</Text>
+                            <Text style={styles.confirmedText}>{meeting?.status ? meeting.status.charAt(0).toUpperCase() + meeting.status.slice(1).replace('_', '-') : 'Confirmed'}</Text>
                         </View>
                     </View>
                 </View>
